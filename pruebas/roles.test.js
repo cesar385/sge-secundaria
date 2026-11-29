@@ -118,6 +118,9 @@ ok(E("pofContenido('completa')").includes('VACANTE'),'POF completa incluye vacan
 ok(E("pofContenido('estructura')").includes('Cuerpo docente'),'POF › Estructura organizacional');
 E("pofVerCargo(5101,2,null)"); const mc=(w.document.querySelector('.modal-body')||w.document.body).innerHTML;
 ok(mc.includes('LA-POF-1')&&mc.includes('Designación'),'clic en el cargo: designación y licencias del cargo');
+E("currentUser=USUARIOS.find(u=>u.id===777); currentInstitucionId=500; DB=INST_DATA[500];");
+const pofDir=E("renderPOF('directivos')");
+ok(pofDir.includes('POF / PON')&&pofDir.includes('01-GEN I')&&!pofDir.includes('pofCambiarInstitucion'),'el director consulta la POF de su institución (sin selector de otras)');
 E("INST_DATA[500].designaciones[0].estado='baja';");
 ok(E("JSON.stringify(sgeCuentasConRolDistinto().map(x=>x.rol))")==='["docente"]','si termina el cargo directivo, sugiere volver a Docente');
 process.exit(); },800);

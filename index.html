@@ -3038,11 +3038,12 @@ function pofContenido(tab){
 
 function renderPOF(tab){
   if(tab) _pofTab=tab;
-  if(currentUser.rol!=='admin') return `${sectionHeader('POF / PON')}<div class="alert-info">Sólo disponible para el Administrador.</div>`;
-  const inst=instActual();
-  const selector=`<select class="form-input" style="max-width:340px" onchange="pofCambiarInstitucion(this.value)">
+  const rol=currentUser.rol, esAdmin=rol==='admin';
+  if(!['admin','institucion','director'].includes(rol)) return `${sectionHeader('POF / PON')}<div class="alert-info">Disponible para el equipo directivo y el Administrador.</div>`;
+  const inst=instActual()||INSTITUCIONES.find(i=>i.id===currentInstitucionId)||null;
+  const selector=!esAdmin?'':`<select class="form-input" style="max-width:340px" onchange="pofCambiarInstitucion(this.value)">
       ${inst?'':'<option value="">— Elegí una institución —</option>'}${INSTITUCIONES.map(i=>`<option value="${i.id}"${inst&&i.id===inst.id?' selected':''}>${pofEsc((i.cue?i.cue+' - ':'')+i.nombre)}</option>`).join('')}</select>`;
-  if(!inst) return `${sectionHeader('POF / PON por institución')}<div class="alert-info" style="margin-bottom:12px">Elegí la institución para ver su planta orgánica funcional.</div>${selector}`;
+  if(!inst) return `${sectionHeader('POF / PON')}<div class="alert-info" style="margin-bottom:12px">Ingresá a una institución para ver su planta orgánica funcional.</div>`;
   const filas=pofFilas();
   const n=k=>filas.filter(r=>r.categoria===k).length;
   const cont={directivos:n('directivos'),administrativos:n('administrativos'),docentes:n('docentes'),profesores:n('profesores'),vacias:pofPlazasVacias().length,divisiones:(DB.cursos||[]).filter(c=>c.estado!=='baja').length};
@@ -3057,7 +3058,7 @@ function renderPOF(tab){
 }
 function pofIrTab(t){ _pofTab=t; document.querySelector('.main-content').innerHTML=renderPOF(t); }
 function pofCambiarInstitucion(id){
-  if(!id) return;
+  if(!id || currentUser.rol!=='admin') return;
   const n=isNaN(Number(id))?id:Number(id);
   if(!INST_DATA[n]) INST_DATA[n]=createEmptyInstData();
   currentInstitucionId=n; DB=INST_DATA[n]; _pofQ='';
@@ -3157,13 +3158,13 @@ function renderAdmin(sec){
     {id:'instituciones', icon:'🏫', label:'Instituciones',   grupo:'general'},
     {id:'usuarios',      icon:'👥', label:'Usuarios',         grupo:'general'},
     {id:'mi-legajo',     icon:'📋', label:'Mi Legajo',        grupo:'personal'},
-    {id:'pof',           icon:'📊', label:'POF / PON',        grupo:'general'},
     {id:'configuracion', icon:'⚙️', label:'Configuración',    grupo:'general'},
   ];
   const itemsInst=[
     {id:'dashboard',    icon:'🏠', label:'Dashboard',      grupo:'gestion'},
     {id:'cargar-tramite',icon:'🧾', label:'CARGAR TRAMITE', grupo:'gestion'},
     {id:'consulta-tramites',icon:'🔎', label:'CONSULTA DE TRAMITES', grupo:'gestion'},
+    {id:'pof',          icon:'📊', label:'POF / PON',       grupo:'gestion'},
     {id:'plazas',       icon:'🏛️', label:'Plazas',          grupo:'docentes'},
     {id:'solicitudes-plaza', icon:'📝', label:'Solicitudes de Plaza', grupo:'docentes'},
     {id:'docentes',     icon:'👩‍🏫', label:'Docentes',        grupo:'docentes'},
@@ -3240,6 +3241,7 @@ function renderDirector(sec){
     {id:'dashboard',    icon:'🏠',label:'Panel General',   grupo:'general'},
     {id:'cargar-tramite',icon:'🧾',label:'CARGAR TRAMITE', grupo:'general'},
     {id:'consulta-tramites',icon:'🔎',label:'CONSULTA DE TRAMITES', grupo:'general'},
+    {id:'pof',          icon:'📊',label:'POF / PON',       grupo:'general'},
     {id:'mi-legajo',    icon:'📋',label:'Mi Legajo',       grupo:'personal'},
     {id:'mi-credencial',icon:'🪪',label:'Mi credencial',grupo:'personal'},
     {id:'mis-desig',    icon:'📌',label:'Mis Designaciones',grupo:'personal'},
@@ -3267,6 +3269,7 @@ function renderDirector(sec){
   if(sec==='dashboard')     content=renderDashboard();
   else if(sec==='cargar-tramite') content=renderCargarTramite();
   else if(sec==='consulta-tramites') content=renderConsultaTramites();
+  else if(sec==='pof')           content=renderPOF();
   else if(sec==='mi-legajo')     { content=''; setTimeout(()=>abrirLegajoPropio(currentUser.docenteId,'personal'),0); }
   else if(sec==='mi-credencial') content=renderMiCredencial();
   else if(sec==='mis-desig')     content=renderMisDesig();
