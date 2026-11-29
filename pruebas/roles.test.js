@@ -105,6 +105,19 @@ ok(E("luaGet('lua-ps-org')")==='ext','si no está en el sistema propone "fuera d
 w.document.getElementById('lua-ps-ape').value='Sosa'; w.document.getElementById('lua-ps-nom').value='Eva'; w.document.getElementById('lua-ps-ext').value='Esc. N° 12 Concordia'; w.document.getElementById('lua-ps-curso').value='1°A'; E("luaPaseGuardar()");
 const pe=E("DB.pases.find(p=>p.origenExterno).pedidoId"); w.confirm=()=>true; E("luaPaseConfirmarExterno("+pe+")");
 ok(E("DB.alumnos.some(a=>a.dni==='51000999'&&a.curso==='1°A')"),'pase desde escuela externa: al confirmar se da el alta');
+// ── POF / PON (administrador) ──
+E("currentUser=USUARIOS.find(u=>u.rol==='admin'); currentInstitucionId=501; DB=INST_DATA[501];");
+E("DB.licencias.push({id:14,docenteId:9002,tipo:'Art. 13',desde:'2020-01-01',hasta:'2099-01-01',estado:'aprobada',plazaIds:[5101],nroExp:'LA-POF-1'}); DB.plazas.push({id:5199,nroPlaza:'09-VAC',materia:'Física',curso:'5°A',turno:'Mañana',horasCatedra:3,estado:'activa'}); const dd=INST_DATA[501].docentes.find(x=>x.id===9002); dd.sexo='F'; dd.dni='32.485.908';");
+const pof=E("renderPOF('profesores')");
+ok(pof.includes('07-BIO3')&&pof.includes('Biología')&&pof.includes('32485908'),'POF › Profesores lista plaza, asignatura y DNI');
+ok(!/PP\|PT|IN\|EX/.test(pof),'POF sin columnas PP|PT ni IN|EX');
+ok(pof.includes('Art. 13'),'el estado muestra la licencia vigente del cargo');
+ok(E("pofContenido('vacias')").includes('09-VAC'),'POF › Plazas vacías');
+ok(E("pofContenido('horas')").includes('3°A'),'POF › Hora por año y división');
+ok(E("pofContenido('completa')").includes('VACANTE'),'POF completa incluye vacantes');
+ok(E("pofContenido('estructura')").includes('Cuerpo docente'),'POF › Estructura organizacional');
+E("pofVerCargo(5101,2,null)"); const mc=(w.document.querySelector('.modal-body')||w.document.body).innerHTML;
+ok(mc.includes('LA-POF-1')&&mc.includes('Designación'),'clic en el cargo: designación y licencias del cargo');
 E("INST_DATA[500].designaciones[0].estado='baja';");
 ok(E("JSON.stringify(sgeCuentasConRolDistinto().map(x=>x.rol))")==='["docente"]','si termina el cargo directivo, sugiere volver a Docente');
 process.exit(); },800);

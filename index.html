@@ -2867,6 +2867,265 @@ function buildSidebar(color, topHTML, items, active){
 // ══════════════════════════════════════════════════════════════
 // NAVEGACIÓN DE INSTITUCIONES
 // ══════════════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════════════════
+// POF / PON — Planta Orgánica Funcional por institución (Administrador)
+// Pestañas como en SAGE: Directivos · Administrativos · Docentes ·
+// Profesores · Hora por Año y Div. · Plazas Vacías · Divisiones Activas ·
+// POF Completa · POI Pdf · Estructura Organización.
+// Clic en el cargo → designación y licencias de ese cargo.
+// Clic en el DNI   → legajo del agente.
+// ═══════════════════════════════════════════════════════════════
+let _pofTab='directivos', _pofQ='';
+const POF_TABS=[['directivos','Directivos'],['administrativos','Administrativos'],['docentes','Docentes'],['profesores','Profesores'],
+  ['horas','Hora por Año y Div.'],['vacias','Plazas Vacías'],['divisiones','Divisiones Activas'],['completa','POF Completa'],['poi','POI Pdf'],['estructura','Estructura Organización']];
+const POF_SITREV={'Titular':'TIT','Suplente':'SUP','Interino':'INT','Transitorio':'TRA','Contratado/a':'CON','Sup. Término Fijo':'STF','STF':'STF',
+  'Cargo Vacante':'SCV','Sup. Ter. F. Art. 169':'S169','Idóneo (Art. 146 Res. 1000/13)':'IDO','Cargo Político':'POL','Tit. Condicional R500':'TCO','Estabilidad Laboral':'EST'};
+const pofHoy=()=>new Date().toISOString().split('T')[0];
+function pofCategoria(cargo, horas, esPrec){
+  const c=String(cargo||'').toLowerCase();
+  if(/director|vicedirector|rector|regente|supervisor|coordinador|jefe/.test(c)) return 'directivos';
+  if(esPrec || /secretari|administrativ|preceptor|bibliotec|auxiliar|ordenanza|maestranza|mayordomo|asesor|celador/.test(c)) return 'administrativos';
+  if(Number(horas)>0) return 'profesores';
+  return 'docentes';
+}
+function pofCodigo(txt){ const m=String(txt||'').match(/^\s*([0-9A-Za-z]{1,4})\s*-\s*/); return m?m[1]:''; }
+// Licencia vigente hoy que afecta a esta designación/plaza (estado del agente en el cargo).
+function pofLicenciaHoy(plaza, docenteId, preceptorId){
+  const h=pofHoy();
+  const vig=l=>l.estado==='aprobada'&&l.desde&&l.desde<=h&&(l.hasta||l.desde)>=h;
+  const deLaPlaza=l=>plaza&&getPlazaIds(l).includes(plaza.id);
+  const propia=(DB.licencias||[]).find(l=>vig(l)&&(deLaPlaza(l)||(!getPlazaIds(l).length&&((docenteId&&l.docenteId===docenteId)||(preceptorId&&l.preceptorId===preceptorId)))));
+  if(propia) return propia;
+  return (typeof sgeLicenciasExternasQueAfectan==='function'?sgeLicenciasExternasQueAfectan():[]).find(l=>vig(l)&&plaza&&l._plazasAca.includes(plaza.id))||null;
+}
+// Filas de la POF: una por cada agente designado en cada plaza (titular y suplentes).
+function pofFilas(){
+  const filas=[];
+  const plazaDe=nro=>(DB.plazas||[]).find(p=>p.nroPlaza===nro);
+  (DB.designaciones||[]).filter(d=>d.estado==='activa'||d.estado==='licencia').forEach(d=>{
+    const p=plazaDe(d.nroPlaza)||null, doc=(DB.docentes||[]).find(x=>x.id===d.docenteId)||{};
+    const horas=Number(d.horas)||Number(p&&p.horasCatedra)||0;
+    const lic=pofLicenciaHoy(p,d.docenteId,null);
+    filas.push({tipo:'docente', plaza:p, nroPlaza:d.nroPlaza||'—', desig:d, agente:doc, agenteId:d.docenteId,
+      cargo:d.cargo||(p&&p.materia)||'—', asignatura:d.materia||(p&&p.materia)||'', codigo:pofCodigo(d.materia||(p&&p.materia)),
+      nivel:(p&&p.nivel)||'', turno:(p&&p.turno)||d.turno||'', division:d.curso||(p&&p.curso)||'', horas,
+      plazaBaja:p&&p.estado==='cerrada'?(p.fechaCierre||'Cerrada'):'',
+      dni:doc.dni||'', nombre:doc.apellido&&doc.nombres?`${doc.apellido}, ${doc.nombres}`:(doc.nombre||'—'), sexo:doc.sexo||'',
+      sitRev:POF_SITREV[d.caracter]||d.caracter||'', estado:lic?(lic.motivo||lic.tipo):'Normal', lic,
+      categoria:pofCategoria(d.cargo||(p&&p.materia), horas, false)});
+  });
+  (DB.preceptores||[]).filter(x=>x.estado==='activo').forEach(pr=>{
+    const p=plazaDe(pr.nroPlaza)||null, lic=pofLicenciaHoy(p,null,pr.id);
+    filas.push({tipo:'preceptor', plaza:p, nroPlaza:pr.nroPlaza||'—', prec:pr, agente:pr, agenteId:pr.id, cargo:'Preceptor/a',
+      asignatura:'', codigo:'', nivel:(p&&p.nivel)||'', turno:pr.turno||(p&&p.turno)||'', division:(p&&p.curso)||'', horas:0,
+      plazaBaja:p&&p.estado==='cerrada'?(p.fechaCierre||'Cerrada'):'', dni:pr.dni||'', nombre:pr.nombre||'—', sexo:pr.sexo||'',
+      sitRev:POF_SITREV[pr.caracter]||pr.caracter||'', estado:lic?(lic.motivo||lic.tipo):'Normal', lic, categoria:'administrativos'});
+  });
+  // Orden: por plaza; dentro de la plaza, el titular primero y los reemplazos debajo.
+  return filas.sort((a,b)=>String(a.nroPlaza).localeCompare(String(b.nroPlaza),'es',{numeric:true})
+    || ((a.desig&&a.desig.docenteTitularId)?1:0)-((b.desig&&b.desig.docenteTitularId)?1:0));
+}
+function pofPlazasVacias(){
+  return (DB.plazas||[]).filter(p=>p.estado!=='cerrada'&&p.habilitada!==false&&!plazaOcupante(p.nroPlaza))
+    .sort((a,b)=>String(a.nroPlaza).localeCompare(String(b.nroPlaza),'es',{numeric:true}));
+}
+function pofFiltrar(lista, campos){
+  const q=String(_pofQ||'').toLowerCase().trim(); if(!q) return lista;
+  return lista.filter(r=>campos.some(c=>String(typeof c==='function'?c(r):r[c]||'').toLowerCase().includes(q)));
+}
+const pofEsc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function pofLinkCargo(r,txt){
+  const pid=r.plaza?r.plaza.id:'null', did=r.desig?r.desig.id:'null', prid=r.prec?r.prec.id:'null';
+  return `<a href="#" onclick="pofVerCargo(${pid},${did},${prid});return false" style="color:#1e3a8a;font-weight:700;text-decoration:none">${pofEsc(txt)}</a>`;
+}
+function pofLinkDni(r){
+  if(!r.dni) return '—';
+  const fn=r.tipo==='preceptor'?`verLegajoPreceptor(${r.agenteId})`:`verLegajoDocente(${r.agenteId})`;
+  return `<a href="#" onclick="${fn};return false" title="Ver legajo del agente" style="color:#1e3a8a;font-weight:700;text-decoration:none">${pofEsc(String(r.dni).replace(/\D/g,''))}</a>`;
+}
+function pofEstadoHTML(r){
+  return r.estado==='Normal'?'<span style="color:#2563eb">Normal</span>':`<span style="color:#15803d;font-weight:600" title="Licencia vigente">${pofEsc(r.estado)}</span>`;
+}
+function pofSexo(s){ const x=String(s||'').toUpperCase(); return x.startsWith('F')?'Femenino':x.startsWith('M')?'Masculino':(s||'—'); }
+function pofTabla(cabeceras, filasHTML, vacio){
+  return `<div class="table-wrap"><table class="pof-tabla"><thead><tr>${cabeceras.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${filasHTML.length?filasHTML.join(''):`<tr><td colspan="${cabeceras.length}" style="text-align:center;color:#94a3b8;padding:18px">${vacio||'Sin registros'}</td></tr>`}</tbody></table></div>
+    <div style="font-size:11.5px;color:#64748b;margin-top:6px;text-align:right">Mostrando ${filasHTML.length} registro${filasHTML.length!==1?'s':''}</div>`;
+}
+function pofFilaCargo(r){
+  const reemplazo=r.desig&&r.desig.docenteTitularId;
+  return `<tr${reemplazo?' style="background:#fafafa"':''}><td>${pofEsc(reemplazo?'':r.nroPlaza)}</td><td>${reemplazo?'<span style="color:#94a3b8">↳ </span>':''}${pofLinkCargo(r,r.cargo)}</td><td>${pofEsc(r.codigo)}</td><td>${pofEsc(r.nivel)}</td><td>${pofEsc(String(r.turno).charAt(0))}</td>
+    <td>${pofEsc(r.plazaBaja?fmtDate(r.plazaBaja):'')}</td><td>${pofLinkDni(r)}</td><td>${pofEsc(r.nombre)}</td><td>${pofSexo(r.sexo)}</td><td>${pofEsc(r.sitRev)}</td><td>${pofEstadoHTML(r)}</td></tr>`;
+}
+const POF_CAB_CARGO=['Plaza','Cargo','Cód.','Nivel','Turno','Plaza baja','DNI','Agente','Sexo','Sit. rev.','Estado'];
+const POF_CAMPOS=['nroPlaza','cargo','asignatura','nivel','turno','division','dni','nombre','sitRev','estado'];
+
+function pofContenido(tab){
+  const filas=pofFilas();
+  if(['directivos','administrativos','docentes'].includes(tab)){
+    const l=pofFiltrar(filas.filter(r=>r.categoria===tab),POF_CAMPOS);
+    return pofTabla(POF_CAB_CARGO,l.map(pofFilaCargo),'No hay agentes en esta categoría');
+  }
+  if(tab==='profesores'){
+    const l=pofFiltrar(filas.filter(r=>r.categoria==='profesores'),POF_CAMPOS);
+    return pofTabla(['Plaza','Asignatura','Nivel','Horas','Turno','División','DNI','Agente','Sexo','Sit. rev.','Estado'],
+      l.map(r=>`<tr><td>${pofEsc(r.desig&&r.desig.docenteTitularId?'':r.nroPlaza)}</td><td>${pofLinkCargo(r,r.asignatura||r.cargo)}</td><td>${pofEsc(r.nivel)}</td><td>${r.horas||''}</td><td>${pofEsc(String(r.turno).charAt(0))}</td><td>${pofEsc(r.division)}</td>
+        <td>${pofLinkDni(r)}</td><td>${pofEsc(r.nombre)}</td><td>${pofSexo(r.sexo)}</td><td>${pofEsc(r.sitRev)}</td><td>${pofEstadoHTML(r)}</td></tr>`),'No hay profesores con horas cátedra');
+  }
+  if(tab==='horas'){
+    const grupos={};
+    // Horas de cada plaza: las de la plaza o, si no están cargadas, las de su designación vigente.
+    (DB.plazas||[]).filter(p=>p.estado!=='cerrada').forEach(p=>{
+      const oc=plazaOcupante(p.nroPlaza), d=oc&&oc.desig;
+      const hs=Number(p.horasCatedra)||Number(d&&d.horas)||0; if(!hs) return;
+      const cur=(p.curso&&p.curso!=='—')?p.curso:((d&&d.curso)||'Sin división');
+      const k=cur+'|'+(p.turno||'');
+      const g=grupos[k]||(grupos[k]={curso:cur,turno:p.turno||'',espacios:0,horas:0,cubiertas:0});
+      g.espacios++; g.horas+=hs; if(oc) g.cubiertas+=hs;
+    });
+    let l=Object.values(grupos).sort((a,b)=>(luaAnioCurso(a.curso)-luaAnioCurso(b.curso))||a.curso.localeCompare(b.curso,'es'));
+    l=pofFiltrar(l,['curso','turno']);
+    const tot=l.reduce((t,g)=>({e:t.e+g.espacios,h:t.h+g.horas,c:t.c+g.cubiertas}),{e:0,h:0,c:0});
+    return pofTabla(['Año / División','Turno','Espacios curriculares','Horas cátedra','Horas cubiertas','Horas vacantes'],
+      l.map(g=>`<tr><td><strong>${pofEsc(g.curso)}</strong></td><td>${pofEsc(g.turno)}</td><td>${g.espacios}</td><td>${g.horas}</td><td style="color:#166534">${g.cubiertas}</td><td style="color:${g.horas-g.cubiertas?'#b91c1c':'#64748b'};font-weight:${g.horas-g.cubiertas?700:400}">${g.horas-g.cubiertas}</td></tr>`)
+      .concat(l.length?[`<tr style="background:#f1f5f9;font-weight:800"><td>Total</td><td></td><td>${tot.e}</td><td>${tot.h}</td><td>${tot.c}</td><td>${tot.h-tot.c}</td></tr>`]:[]),
+      'No hay plazas con horas cátedra cargadas');
+  }
+  if(tab==='vacias'){
+    const l=pofFiltrar(pofPlazasVacias(),['nroPlaza','materia','curso','turno','nivel']);
+    return pofTabla(['Plaza','Cargo / Asignatura','Cód.','Nivel','Turno','División','Horas','Creación','Cierre',''],
+      l.map(p=>`<tr><td>${pofEsc(p.nroPlaza)}</td><td><a href="#" onclick="pofVerCargo(${p.id},null,null);return false" style="color:#1e3a8a;font-weight:700;text-decoration:none">${pofEsc(p.materia)}</a></td><td>${pofEsc(pofCodigo(p.materia))}</td><td>${pofEsc(p.nivel||'')}</td><td>${pofEsc(String(p.turno||'').charAt(0))}</td><td>${pofEsc(p.curso&&p.curso!=='—'?p.curso:'')}</td><td>${p.horasCatedra||''}</td><td>${fmtDate(p.fechaCreacion)}</td><td>${p.fechaCierre?fmtDate(p.fechaCierre):''}</td>
+        <td style="white-space:nowrap">${canManagePlazas()?`<button class="btn btn-primary btn-sm" onclick="openDesig(${p.id})">🧑‍🏫 Asignar</button>`:''}</td></tr>`),'No hay plazas vacías');
+  }
+  if(tab==='divisiones'){
+    let l=(DB.cursos||[]).filter(c=>c.estado!=='baja').map(c=>{
+      const dsg=p=>{ const o=plazaOcupante(p.nroPlaza); return o&&o.desig; };
+      const pl=(DB.plazas||[]).filter(p=>p.estado!=='cerrada'&&(p.curso===c.nombre||(dsg(p)&&dsg(p).curso===c.nombre)));
+      return {c, alumnos:(DB.alumnos||[]).filter(a=>a.curso===c.nombre&&a.estado==='activo').length, espacios:pl.length,
+        horas:pl.reduce((t,p)=>t+(Number(p.horasCatedra)||Number(dsg(p)&&dsg(p).horas)||0),0), vacantes:pl.filter(p=>!plazaOcupante(p.nroPlaza)).length};
+    }).sort((a,b)=>(luaAnioCurso(a.c.nombre)-luaAnioCurso(b.c.nombre))||String(a.c.nombre).localeCompare(String(b.c.nombre),'es'));
+    l=pofFiltrar(l,[r=>r.c.nombre,r=>r.c.turno]);
+    return pofTabla(['División','Turno','Alumnos activos','Espacios curriculares','Horas cátedra','Plazas vacantes'],
+      l.map(r=>`<tr><td><strong>${pofEsc(r.c.nombre)}</strong></td><td>${pofEsc(r.c.turno||'')}</td><td>${r.alumnos}</td><td>${r.espacios}</td><td>${r.horas}</td><td style="color:${r.vacantes?'#b91c1c':'#64748b'};font-weight:${r.vacantes?700:400}">${r.vacantes}</td></tr>`),'No hay divisiones activas');
+  }
+  if(tab==='completa'){
+    const nombres={directivos:'Directivo',administrativos:'Administrativo',docentes:'Docente',profesores:'Profesor'};
+    const vac=pofPlazasVacias().map(p=>({vacia:true,plaza:p,nroPlaza:p.nroPlaza,cargo:p.materia,nivel:p.nivel||'',turno:p.turno||'',division:p.curso&&p.curso!=='—'?p.curso:'',horas:p.horasCatedra||0,categoria:pofCategoria(p.materia,p.horasCatedra,false),dni:'',nombre:'VACANTE',sitRev:'',estado:''}));
+    const l=pofFiltrar([...filas,...vac].sort((a,b)=>String(a.nroPlaza).localeCompare(String(b.nroPlaza),'es',{numeric:true})),POF_CAMPOS);
+    return pofTabla(['Plaza','Tipo','Cargo / Asignatura','Nivel','Turno','División','Horas','DNI','Agente','Sit. rev.','Estado'],
+      l.map(r=>`<tr${r.vacia?' style="background:#fff7ed"':''}><td>${pofEsc(r.nroPlaza)}</td><td>${nombres[r.categoria]||''}</td><td>${r.vacia?`<a href="#" onclick="pofVerCargo(${r.plaza.id},null,null);return false" style="color:#1e3a8a;font-weight:700;text-decoration:none">${pofEsc(r.cargo)}</a>`:pofLinkCargo(r,r.asignatura&&r.categoria==='profesores'?r.asignatura:r.cargo)}</td><td>${pofEsc(r.nivel)}</td><td>${pofEsc(String(r.turno).charAt(0))}</td><td>${pofEsc(r.division)}</td><td>${r.horas||''}</td>
+        <td>${r.vacia?'':pofLinkDni(r)}</td><td>${r.vacia?'<span style="color:#c2410c;font-weight:700">VACANTE</span>':pofEsc(r.nombre)}</td><td>${pofEsc(r.sitRev)}</td><td>${r.vacia?'':pofEstadoHTML(r)}</td></tr>`));
+  }
+  if(tab==='poi'){
+    return `<div class="alert-info" style="margin-bottom:12px">📄 Genera la <strong>Planta Orgánica Institucional</strong> en un documento listo para imprimir o guardar como PDF (POF completa, agrupada por tipo de cargo, con horas por división).</div>
+      <button class="btn btn-primary" onclick="pofImprimirPOI()">🖨️ Generar POI (PDF)</button>`;
+  }
+  // Estructura organizacional
+  const inst=instActual()||{};
+  const cnt=k=>filas.filter(r=>r.categoria===k).length;
+  const dir=filas.filter(r=>r.categoria==='directivos');
+  const adm=filas.filter(r=>r.categoria==='administrativos');
+  const divs=(DB.cursos||[]).filter(c=>c.estado!=='baja');
+  const nodo=(t,items,color)=>`<div style="border:1px solid #e2e8f0;border-left:4px solid ${color};border-radius:10px;padding:10px 14px;background:#fff;margin-bottom:10px">
+      <div style="font-weight:800;color:${color};margin-bottom:6px">${t}</div>${items.length?items.map(x=>`<div style="font-size:12.5px;padding:2px 0">${x}</div>`).join(''):'<div style="font-size:12px;color:#94a3b8">Sin cargos</div>'}</div>`;
+  return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px">
+    <div>${nodo('🏫 '+pofEsc(inst.nombre||'Institución'),[`CUE: ${pofEsc(inst.cue||'—')}`,`Nivel: ${pofEsc(inst.nivel||'—')}`,`Turnos: ${pofEsc(Array.isArray(inst.turnos)?inst.turnos.join(', '):(inst.turnos||'—'))}`,`Domicilio: ${pofEsc(inst.direccion||'—')}`],'#1a3a5c')}
+      ${nodo(`🎓 Dirección (${dir.length})`,dir.map(r=>`${pofLinkCargo(r,r.cargo)} — ${pofEsc(r.nombre)}`),'#6d28d9')}
+      ${nodo(`🗂️ Secretaría y administración (${adm.length})`,adm.map(r=>`${pofLinkCargo(r,r.cargo)} — ${pofEsc(r.nombre)}`),'#0f766e')}</div>
+    <div>${nodo('👩‍🏫 Cuerpo docente',[`Docentes en cargo: <strong>${cnt('docentes')}</strong>`,`Profesores (horas cátedra): <strong>${cnt('profesores')}</strong>`,`Plazas vacías: <strong>${pofPlazasVacias().length}</strong>`],'#1d4ed8')}
+      ${nodo(`📚 Divisiones activas (${divs.length})`,divs.map(c=>`${pofEsc(c.nombre)}${c.turno?` · ${pofEsc(c.turno)}`:''} — ${(DB.alumnos||[]).filter(a=>a.curso===c.nombre&&a.estado==='activo').length} alumnos`),'#b45309')}</div>
+  </div>`;
+}
+
+function renderPOF(tab){
+  if(tab) _pofTab=tab;
+  if(currentUser.rol!=='admin') return `${sectionHeader('POF / PON')}<div class="alert-info">Sólo disponible para el Administrador.</div>`;
+  const inst=instActual();
+  const selector=`<select class="form-input" style="max-width:340px" onchange="pofCambiarInstitucion(this.value)">
+      ${inst?'':'<option value="">— Elegí una institución —</option>'}${INSTITUCIONES.map(i=>`<option value="${i.id}"${inst&&i.id===inst.id?' selected':''}>${pofEsc((i.cue?i.cue+' - ':'')+i.nombre)}</option>`).join('')}</select>`;
+  if(!inst) return `${sectionHeader('POF / PON por institución')}<div class="alert-info" style="margin-bottom:12px">Elegí la institución para ver su planta orgánica funcional.</div>${selector}`;
+  const filas=pofFilas();
+  const n=k=>filas.filter(r=>r.categoria===k).length;
+  const cont={directivos:n('directivos'),administrativos:n('administrativos'),docentes:n('docentes'),profesores:n('profesores'),vacias:pofPlazasVacias().length,divisiones:(DB.cursos||[]).filter(c=>c.estado!=='baja').length};
+  const tabs=POF_TABS.map(([id,l])=>`<button class="tab-btn${_pofTab===id?' active':''}" onclick="pofIrTab('${id}')">${l}${cont[id]!=null?`<span class="cnt">${cont[id]}</span>`:''}</button>`).join('');
+  const conBuscador=!['poi','estructura'].includes(_pofTab);
+  return `${sectionHeader(`POF / PON — ${pofEsc((inst.cue?inst.cue+' - ':'')+inst.nombre)}`, selector)}
+    <style>.pof-tabla th{white-space:nowrap}.pof-tabla td{font-size:12.5px;vertical-align:middle}</style>
+    <div class="tabs" style="flex-wrap:wrap;margin-bottom:12px">${tabs}</div>
+    ${conBuscador?`<input class="search-input" placeholder="🔍 Filtrar por plaza, cargo, DNI, agente, división, situación o estado…" value="${pofEsc(_pofQ)}" oninput="_pofQ=this.value;document.getElementById('pof-cuerpo').innerHTML=pofContenido(_pofTab)">`:''}
+    <div style="font-size:11.5px;color:#64748b;margin:-4px 0 8px">Clic en el <strong>cargo</strong> para ver la designación y sus licencias · clic en el <strong>DNI</strong> para abrir el legajo.</div>
+    <div id="pof-cuerpo">${pofContenido(_pofTab)}</div>`;
+}
+function pofIrTab(t){ _pofTab=t; document.querySelector('.main-content').innerHTML=renderPOF(t); }
+function pofCambiarInstitucion(id){
+  if(!id) return;
+  const n=isNaN(Number(id))?id:Number(id);
+  if(!INST_DATA[n]) INST_DATA[n]=createEmptyInstData();
+  currentInstitucionId=n; DB=INST_DATA[n]; _pofQ='';
+  renderTopbar(); renderAdmin('pof');
+}
+
+// Detalle de un cargo: plaza, designación(es) y licencias de ese cargo.
+function pofVerCargo(plazaId, desigId, precId){
+  const p=plazaId!=null?(DB.plazas||[]).find(x=>x.id===plazaId):null;
+  const d=desigId!=null?(DB.designaciones||[]).find(x=>x.id===desigId):null;
+  const pr=precId!=null?(DB.preceptores||[]).find(x=>x.id===precId):null;
+  const doc=d?(DB.docentes||[]).find(x=>x.id===d.docenteId):null;
+  const nro=(p&&p.nroPlaza)||(d&&d.nroPlaza)||(pr&&pr.nroPlaza)||'';
+  // Licencias del cargo: asociadas a la plaza, o del agente sin plaza asociada.
+  const lics=(DB.licencias||[]).filter(l=>l.estado!=='anulada'&&((p&&getPlazaIds(l).includes(p.id))
+      ||(!getPlazaIds(l).length&&((d&&l.docenteId===d.docenteId)||(pr&&l.preceptorId===pr.id)))))
+    .concat(p&&typeof sgeLicenciasExternasQueAfectan==='function'?sgeLicenciasExternasQueAfectan().filter(l=>l.estado!=='anulada'&&l._plazasAca.includes(p.id)):[])
+    .sort((a,b)=>(b.desde||'').localeCompare(a.desde||''));
+  const otras=nro?(DB.designaciones||[]).filter(x=>x.nroPlaza===nro&&(!d||x.id!==d.id)).sort((a,b)=>(b.desde||'').localeCompare(a.desde||'')):[];
+  const fila=(k,v)=>`<div><div style="font-size:10.5px;color:#64748b;font-weight:700;text-transform:uppercase">${k}</div><div style="font-size:13.5px;color:#1e293b">${v||'—'}</div></div>`;
+  const nombreDoc=x=>{ const dd=(DB.docentes||[]).find(y=>y.id===x.docenteId); return dd?(dd.apellido&&dd.nombres?`${dd.apellido}, ${dd.nombres}`:dd.nombre):'—'; };
+  const body=`
+    ${p?`<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px;margin-bottom:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px">
+      ${fila('Plaza',`<code style="background:#dbeafe;color:#1e40af;padding:2px 7px;border-radius:5px;font-weight:800">${pofEsc(p.nroPlaza)}</code>`)}${fila('Cargo / Asignatura',pofEsc(p.materia))}${fila('Nivel',pofEsc(p.nivel))}${fila('Turno',pofEsc(p.turno))}${fila('División',pofEsc(p.curso&&p.curso!=='—'?p.curso:''))}${fila('Horas cátedra',p.horasCatedra||'—')}${fila('Estado',badgePlazaEstado(p))}</div>`:''}
+    <div style="font-weight:800;color:#1a3a5c;margin:4px 0 8px">📌 Designación</div>
+    ${d?`<div style="border:1px solid #bbf7d0;background:#f0fdf4;border-radius:10px;padding:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:6px">
+        ${fila('Agente',`${pofEsc(nombreDoc(d))}${doc&&doc.dni?` · <a href="#" onclick="closeModal();verLegajoDocente(${doc.id});return false">DNI ${pofEsc(doc.dni)}</a>`:''}`)}
+        ${fila('Cargo',pofEsc(d.cargo))}${fila('Situación de revista',badgeCaracter(d.caracter))}${fila('Modalidad',pofEsc(d.modalidad))}
+        ${fila('Horas',d.horas||'—')}${fila('Desde',fmtDate(d.desde))}${fila('Hasta',d.hasta?fmtDate(d.hasta):'Sin vencimiento')}${fila('N° expediente',pofEsc(d.nroExp))}${fila('Estado',badge(d.estado))}
+        ${d.docenteTitularId?fila('Reemplaza a',pofEsc(nombreDoc({docenteId:d.docenteTitularId}))):''}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><button class="btn btn-ghost btn-sm" onclick="closeModal();verDetalleDesig(${d.id})">🔍 Ver designación completa</button>
+        <button class="btn btn-ghost btn-sm" onclick="generarNotifDesignacion(${d.id})">🖨️ Notificación</button>
+        ${nro?`<button class="btn btn-ghost btn-sm" onclick="closeModal();verHistorialPlaza('${pofEsc(nro)}')">🕓 Historial de la plaza</button>`:''}</div>`
+      :pr?`<div style="border:1px solid #99f6e4;background:#f0fdfa;border-radius:10px;padding:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px">
+        ${fila('Agente',`${pofEsc(pr.nombre)}${pr.dni?` · <a href="#" onclick="closeModal();verLegajoPreceptor(${pr.id});return false">DNI ${pofEsc(pr.dni)}</a>`:''}`)}${fila('Cargo','Preceptor/a')}${fila('Turno',pofEsc(pr.turno))}${fila('Estado',badge(pr.estado))}</div>`
+      :`<div style="color:#c2410c;font-weight:700;margin-bottom:12px">Plaza vacante: sin designación vigente.${p&&canManagePlazas()?` <button class="btn btn-primary btn-sm" style="margin-left:8px" onclick="closeModal();openDesig(${p.id})">🧑‍🏫 Asignar</button>`:''}</div>`}
+    <div style="font-weight:800;color:#1a3a5c;margin:4px 0 8px">📋 Licencias del cargo (${lics.length})</div>
+    ${lics.length?`<div class="table-wrap"><table><thead><tr><th>Agente</th><th>Tipo</th><th>Desde</th><th>Hasta</th><th>Estado</th><th>N° exp.</th><th></th></tr></thead><tbody>${lics.map(l=>{
+        const s=l._externa?null:solicitanteLicencia(l);
+        const ver=l._externa?`sgeEnInstitucion(${JSON.stringify(l._inst)},()=>verDetalleLic(${l.id}))`:`verDetalleLic(${l.id})`;
+        return `<tr><td>${pofEsc(s?s.nombre:(l._externa?'('+l._instNombre+')':'—'))}</td><td>${pofEsc(l.motivo||l.tipo)}</td><td>${fmtDate(l.desde)}</td><td>${fmtDate(l.hasta||l.desde)}</td><td>${badge(l.estado)}</td><td style="font-size:11px;color:#6d28d9;font-weight:700">${pofEsc(l.nroExp||'')}</td><td><button class="btn btn-ghost btn-sm" onclick="closeModal();${ver}">🔍</button></td></tr>`;
+      }).join('')}</tbody></table></div>`:'<div style="font-size:13px;color:#94a3b8;margin-bottom:10px">Sin licencias registradas para este cargo.</div>'}
+    ${otras.length?`<div style="font-weight:800;color:#1a3a5c;margin:14px 0 8px">🕓 Otras designaciones en la plaza</div>
+      <div class="table-wrap"><table><thead><tr><th>Agente</th><th>Situación</th><th>Desde</th><th>Hasta</th><th>Estado</th></tr></thead><tbody>${otras.map(x=>`<tr><td>${pofEsc(nombreDoc(x))}</td><td>${badgeCaracter(x.caracter)}</td><td>${fmtDate(x.desde)}</td><td>${x.hasta?fmtDate(x.hasta):'—'}</td><td>${badge(x.estado)}</td></tr>`).join('')}</tbody></table></div>`:''}
+    <div class="form-actions"><button class="btn btn-ghost" onclick="closeModal()">Cerrar</button></div>`;
+  showModal(`${pofEsc(d?d.cargo:pr?'Preceptor/a':(p?p.materia:'Cargo'))}${nro?` — Plaza ${pofEsc(nro)}`:''}`, body);
+}
+
+// POI: Planta Orgánica Institucional para imprimir / guardar como PDF.
+function pofImprimirPOI(){
+  const inst=instActual()||{}, filas=pofFilas(), vac=pofPlazasVacias();
+  const grupo=(t,l)=>l.length?`<h3>${t} (${l.length})</h3><table><thead><tr><th>Plaza</th><th>Cargo / Asignatura</th><th>Nivel</th><th>Turno</th><th>División</th><th>Hs</th><th>DNI</th><th>Agente</th><th>Sit. rev.</th><th>Estado</th></tr></thead><tbody>${l.map(r=>`<tr><td>${pofEsc(r.nroPlaza)}</td><td>${pofEsc(r.categoria==='profesores'&&r.asignatura?r.asignatura:r.cargo)}</td><td>${pofEsc(r.nivel)}</td><td>${pofEsc(r.turno)}</td><td>${pofEsc(r.division)}</td><td>${r.horas||''}</td><td>${pofEsc(r.dni)}</td><td>${pofEsc(r.nombre)}</td><td>${pofEsc(r.sitRev)}</td><td>${pofEsc(r.estado)}</td></tr>`).join('')}</tbody></table>`:'';
+  const html=`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>POI — ${pofEsc(inst.nombre||'')}</title>
+    <style>body{font-family:Arial,sans-serif;font-size:11px;color:#111;margin:18mm 12mm}h1{font-size:16px;margin:0}h2{font-size:12px;font-weight:normal;margin:2px 0 12px;color:#444}h3{font-size:12px;margin:16px 0 6px;border-bottom:1.5px solid #1a3a5c;color:#1a3a5c}
+    table{width:100%;border-collapse:collapse;margin-bottom:6px}th,td{border:1px solid #bbb;padding:3px 5px;text-align:left}th{background:#e8eef5;font-size:10px}.pie{margin-top:30px;display:flex;justify-content:space-between;font-size:10px;color:#444}
+    @media print{.noprint{display:none}}</style></head><body>
+    <div class="noprint" style="margin-bottom:10px"><button onclick="window.print()">🖨️ Imprimir / Guardar como PDF</button></div>
+    <h1>Planta Orgánica Institucional</h1><h2>${pofEsc((inst.cue?inst.cue+' — ':'')+(inst.nombre||''))} · Emitida el ${new Date().toLocaleDateString('es-AR')}</h2>
+    ${grupo('Directivos',filas.filter(r=>r.categoria==='directivos'))}${grupo('Administrativos',filas.filter(r=>r.categoria==='administrativos'))}
+    ${grupo('Docentes',filas.filter(r=>r.categoria==='docentes'))}${grupo('Profesores',filas.filter(r=>r.categoria==='profesores'))}
+    ${vac.length?`<h3>Plazas vacías (${vac.length})</h3><table><thead><tr><th>Plaza</th><th>Cargo / Asignatura</th><th>Nivel</th><th>Turno</th><th>División</th><th>Hs</th></tr></thead><tbody>${vac.map(p=>`<tr><td>${pofEsc(p.nroPlaza)}</td><td>${pofEsc(p.materia)}</td><td>${pofEsc(p.nivel||'')}</td><td>${pofEsc(p.turno||'')}</td><td>${pofEsc(p.curso&&p.curso!=='—'?p.curso:'')}</td><td>${p.horasCatedra||''}</td></tr>`).join('')}</tbody></table>`:''}
+    <div class="pie"><span>Total de agentes: ${filas.length} · Plazas vacías: ${vac.length}</span><span>Firma y sello de la Dirección: ______________________</span></div>
+    </body></html>`;
+  const w=window.open('','_blank');
+  if(!w){ alert('El navegador bloqueó la ventana. Permití las ventanas emergentes para este sitio.'); return; }
+  w.document.open(); w.document.write(html); w.document.close();
+}
+
 function enterInstitucion(id){
   if(!INST_DATA[id]) INST_DATA[id] = createEmptyInstData();
   currentInstitucionId = id;
@@ -2898,6 +3157,7 @@ function renderAdmin(sec){
     {id:'instituciones', icon:'🏫', label:'Instituciones',   grupo:'general'},
     {id:'usuarios',      icon:'👥', label:'Usuarios',         grupo:'general'},
     {id:'mi-legajo',     icon:'📋', label:'Mi Legajo',        grupo:'personal'},
+    {id:'pof',           icon:'📊', label:'POF / PON',        grupo:'general'},
     {id:'configuracion', icon:'⚙️', label:'Configuración',    grupo:'general'},
   ];
   const itemsInst=[
@@ -2948,6 +3208,7 @@ function renderAdmin(sec){
   else if(sec==='usuarios')       content=renderUsuarios();
   else if(sec==='mi-legajo')      { content=''; setTimeout(()=>abrirMiLegajoPendiente('personal'),0); }
   else if(sec==='configuracion')  content=renderConfiguracion();
+  else if(sec==='pof')            content=renderPOF();
   else if(sec==='dashboard')      content=renderDashboard();
   else if(sec==='cargar-tramite') content=renderCargarTramite();
   else if(sec==='consulta-tramites') content=renderConsultaTramites();
