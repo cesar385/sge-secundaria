@@ -2947,9 +2947,26 @@ function pofEstadoHTML(r){
   return r.estado==='Normal'?'<span style="color:#2563eb">Normal</span>':`<span style="color:#15803d;font-weight:600" title="Licencia vigente">${pofEsc(r.estado)}</span>`;
 }
 function pofSexo(s){ const x=String(s||'').toUpperCase(); return x.startsWith('F')?'Femenino':x.startsWith('M')?'Masculino':(s||'—'); }
+// Tabla con el mismo formato que las del legajo: encabezado gris, una fila de
+// filtros por columna y el contador de registros al pie.
 function pofTabla(cabeceras, filasHTML, vacio){
-  return `<div class="table-wrap"><table class="pof-tabla"><thead><tr>${cabeceras.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${filasHTML.length?filasHTML.join(''):`<tr><td colspan="${cabeceras.length}" style="text-align:center;color:#94a3b8;padding:18px">${vacio||'Sin registros'}</td></tr>`}</tbody></table></div>
-    <div style="font-size:11.5px;color:#64748b;margin-top:6px;text-align:right">Mostrando ${filasHTML.length} registro${filasHTML.length!==1?'s':''}</div>`;
+  const filtros=cabeceras.map(h=>`<td style="padding:4px 6px;border-bottom:1px solid #e2e8f0">${h?'<input class="form-input pof-f" style="padding:5px 7px;font-size:11px;width:100%" oninput="pofFiltrarColumnas(this)">':''}</td>`).join('');
+  return `<div style="overflow-x:auto"><table class="pof-tabla" style="width:100%;border-collapse:collapse;font-size:12px">
+      <thead><tr>${cabeceras.map(h=>`<th style="padding:8px 10px;background:#e2e8f0;color:#334155;font-weight:800;font-size:11.5px;text-align:left;white-space:nowrap;border-bottom:2px solid #cbd5e1">${h}</th>`).join('')}</tr>
+      <tr style="background:#fff">${filtros}</tr></thead>
+      <tbody>${filasHTML.length?filasHTML.join(''):`<tr class="pof-vacio"><td colspan="${cabeceras.length}" style="text-align:center;color:#94a3b8;padding:18px">${vacio||'Sin registros'}</td></tr>`}</tbody></table></div>
+    <div class="pof-pie" data-total="${filasHTML.length}" style="font-size:11.5px;color:#64748b;padding:8px 10px;text-align:right;border-top:1px solid #e2e8f0">Mostrando ${filasHTML.length} de ${filasHTML.length}</div>`;
+}
+function pofFiltrarColumnas(inp){
+  const tabla=inp.closest('table'), filtros=[...tabla.querySelectorAll('thead tr:nth-child(2) td')].map(td=>{ const i=td.querySelector('input'); return i?i.value.toLowerCase().trim():''; });
+  let vis=0, total=0;
+  tabla.querySelectorAll('tbody tr:not(.pof-vacio)').forEach(tr=>{
+    total++;
+    const celdas=[...tr.children];
+    const ok=filtros.every((f,i)=>!f||(celdas[i]&&celdas[i].textContent.toLowerCase().includes(f)));
+    tr.style.display=ok?'':'none'; if(ok) vis++;
+  });
+  const pie=tabla.closest('.pof-panel')?.querySelector('.pof-pie'); if(pie) pie.textContent=`Mostrando ${vis} de ${total}`;
 }
 function pofFilaCargo(r){
   const reemplazo=r.desig&&r.desig.docenteTitularId;
@@ -3047,14 +3064,20 @@ function renderPOF(tab){
   const filas=pofFilas();
   const n=k=>filas.filter(r=>r.categoria===k).length;
   const cont={directivos:n('directivos'),administrativos:n('administrativos'),docentes:n('docentes'),profesores:n('profesores'),vacias:pofPlazasVacias().length,divisiones:(DB.cursos||[]).filter(c=>c.estado!=='baja').length};
-  const tabs=POF_TABS.map(([id,l])=>`<button class="tab-btn${_pofTab===id?' active':''}" onclick="pofIrTab('${id}')">${l}${cont[id]!=null?`<span class="cnt">${cont[id]}</span>`:''}</button>`).join('');
-  const conBuscador=!['poi','estructura'].includes(_pofTab);
+  const titulo=(POF_TABS.find(t=>t[0]===_pofTab)||[,''])[1];
+  // Pestañas con el mismo estilo que las del legajo del agente.
+  const tabs=`<div style="background:#1a3a5c;border-radius:8px 8px 0 0;padding:6px 8px 0;display:flex;gap:3px;flex-wrap:wrap">${POF_TABS.map(([id,l])=>`
+    <button onclick="pofIrTab('${id}')" style="background:${_pofTab===id?'#fff':'transparent'};color:${_pofTab===id?'#1a3a5c':'#cbd5e1'};border:none;border-radius:6px 6px 0 0;padding:8px 14px;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap">
+      ${l}${cont[id]!=null?` <span style="opacity:.75;font-weight:600">(${cont[id]})</span>`:''}
+    </button>`).join('')}</div>`;
   return `${sectionHeader(`POF / PON — ${pofEsc((inst.cue?inst.cue+' - ':'')+inst.nombre)}`, selector)}
-    <style>.pof-tabla th{white-space:nowrap}.pof-tabla td{font-size:12.5px;vertical-align:middle}</style>
-    <div class="tabs" style="flex-wrap:wrap;margin-bottom:12px">${tabs}</div>
-    ${conBuscador?`<input class="search-input" placeholder="🔍 Filtrar por plaza, cargo, DNI, agente, división, situación o estado…" value="${pofEsc(_pofQ)}" oninput="_pofQ=this.value;document.getElementById('pof-cuerpo').innerHTML=pofContenido(_pofTab)">`:''}
-    <div style="font-size:11.5px;color:#64748b;margin:-4px 0 8px">Clic en el <strong>cargo</strong> para ver la designación y sus licencias · clic en el <strong>DNI</strong> para abrir el legajo.</div>
-    <div id="pof-cuerpo">${pofContenido(_pofTab)}</div>`;
+    <style>.pof-tabla td{font-size:12px;vertical-align:middle;padding:7px 10px;border-bottom:1px solid #f1f5f9}.pof-tabla tbody tr:hover{background:#f8fafc}</style>
+    <div class="card pof-panel" style="padding:0;overflow:hidden">
+      ${tabs}
+      <div style="font-weight:800;color:#fff;background:#0e7490;padding:8px 14px;font-size:13px">${titulo}
+        <span style="float:right;font-weight:500;font-size:11.5px;opacity:.9">Clic en el cargo: designación y licencias · clic en el DNI: legajo</span></div>
+      <div id="pof-cuerpo" style="padding:${['poi','estructura'].includes(_pofTab)?'14px':'0'}">${pofContenido(_pofTab)}</div>
+    </div>`;
 }
 function pofIrTab(t){ _pofTab=t; document.querySelector('.main-content').innerHTML=renderPOF(t); }
 function pofCambiarInstitucion(id){
