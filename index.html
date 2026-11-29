@@ -3131,20 +3131,121 @@ function pofVerCargo(plazaId, desigId, precId){
 }
 
 // POI: Planta Orgánica Institucional para imprimir / guardar como PDF.
+// Documento A4 apaisado con encabezado institucional, datos del
+// establecimiento, resumen, planta por tipo de cargo (profesores agrupados
+// por división), plazas vacías, horas por año/división, agentes con licencia
+// vigente y bloque de firmas.
 function pofImprimirPOI(){
   const inst=instActual()||{}, filas=pofFilas(), vac=pofPlazasVacias();
-  const grupo=(t,l)=>l.length?`<h3>${t} (${l.length})</h3><table><thead><tr><th>Plaza</th><th>Cargo / Asignatura</th><th>Nivel</th><th>Turno</th><th>División</th><th>Hs</th><th>DNI</th><th>Agente</th><th>Sit. rev.</th><th>Estado</th></tr></thead><tbody>${l.map(r=>`<tr><td>${pofEsc(r.nroPlaza)}</td><td>${pofEsc(r.categoria==='profesores'&&r.asignatura?r.asignatura:r.cargo)}</td><td>${pofEsc(r.nivel)}</td><td>${pofEsc(r.turno)}</td><td>${pofEsc(r.division)}</td><td>${r.horas||''}</td><td>${pofEsc(r.dni)}</td><td>${pofEsc(r.nombre)}</td><td>${pofEsc(r.sitRev)}</td><td>${pofEsc(r.estado)}</td></tr>`).join('')}</tbody></table>`:'';
-  const html=`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>POI — ${pofEsc(inst.nombre||'')}</title>
-    <style>body{font-family:Arial,sans-serif;font-size:11px;color:#111;margin:18mm 12mm}h1{font-size:16px;margin:0}h2{font-size:12px;font-weight:normal;margin:2px 0 12px;color:#444}h3{font-size:12px;margin:16px 0 6px;border-bottom:1.5px solid #1a3a5c;color:#1a3a5c}
-    table{width:100%;border-collapse:collapse;margin-bottom:6px}th,td{border:1px solid #bbb;padding:3px 5px;text-align:left}th{background:#e8eef5;font-size:10px}.pie{margin-top:30px;display:flex;justify-content:space-between;font-size:10px;color:#444}
-    @media print{.noprint{display:none}}</style></head><body>
-    <div class="noprint" style="margin-bottom:10px"><button onclick="window.print()">🖨️ Imprimir / Guardar como PDF</button></div>
-    <h1>Planta Orgánica Institucional</h1><h2>${pofEsc((inst.cue?inst.cue+' — ':'')+(inst.nombre||''))} · Emitida el ${new Date().toLocaleDateString('es-AR')}</h2>
-    ${grupo('Directivos',filas.filter(r=>r.categoria==='directivos'))}${grupo('Administrativos',filas.filter(r=>r.categoria==='administrativos'))}
-    ${grupo('Docentes',filas.filter(r=>r.categoria==='docentes'))}${grupo('Profesores',filas.filter(r=>r.categoria==='profesores'))}
-    ${vac.length?`<h3>Plazas vacías (${vac.length})</h3><table><thead><tr><th>Plaza</th><th>Cargo / Asignatura</th><th>Nivel</th><th>Turno</th><th>División</th><th>Hs</th></tr></thead><tbody>${vac.map(p=>`<tr><td>${pofEsc(p.nroPlaza)}</td><td>${pofEsc(p.materia)}</td><td>${pofEsc(p.nivel||'')}</td><td>${pofEsc(p.turno||'')}</td><td>${pofEsc(p.curso&&p.curso!=='—'?p.curso:'')}</td><td>${p.horasCatedra||''}</td></tr>`).join('')}</tbody></table>`:''}
-    <div class="pie"><span>Total de agentes: ${filas.length} · Plazas vacías: ${vac.length}</span><span>Firma y sello de la Dirección: ______________________</span></div>
-    </body></html>`;
+  const ciudad=typeof ciudadInst==='function'?(ciudadInst(inst)||''):'';
+  const hoy=new Date(), anio=hoy.getFullYear();
+  const E=pofEsc, F=d=>d?fmtDate(d):'';
+  const por=k=>filas.filter(r=>r.categoria===k);
+  const dir=por('directivos'), adm=por('administrativos'), doc=por('docentes'), prof=por('profesores');
+  const enLic=filas.filter(r=>r.lic);
+  const director=dir.find(r=>/director|rector/i.test(r.cargo)&&!/vice/i.test(r.cargo)&&!(r.desig&&r.desig.docenteTitularId))||dir[0];
+  const secretario=adm.find(r=>/secretari/i.test(r.cargo));
+  // Horas por año y división
+  const grupos={};
+  (DB.plazas||[]).filter(p=>p.estado!=='cerrada').forEach(p=>{
+    const oc=plazaOcupante(p.nroPlaza), d=oc&&oc.desig, hs=Number(p.horasCatedra)||Number(d&&d.horas)||0; if(!hs) return;
+    const cur=(p.curso&&p.curso!=='—')?p.curso:((d&&d.curso)||'Sin división'), k=cur+'|'+(p.turno||'');
+    const g=grupos[k]||(grupos[k]={curso:cur,turno:p.turno||'',espacios:0,horas:0,cubiertas:0});
+    g.espacios++; g.horas+=hs; if(oc) g.cubiertas+=hs;
+  });
+  const horas=Object.values(grupos).sort((a,b)=>(luaAnioCurso(a.curso)-luaAnioCurso(b.curso))||a.curso.localeCompare(b.curso,'es'));
+  const totH=horas.reduce((t,g)=>({h:t.h+g.horas,c:t.c+g.cubiertas}),{h:0,c:0});
+  const divisiones=(DB.cursos||[]).filter(c=>c.estado!=='baja');
+  const alumnos=(DB.alumnos||[]).filter(a=>a.estado==='activo').length;
+
+  const sit=r=>r.sitRev?`<span class="sr">${E(r.sitRev)}</span>`:'';
+  const est=r=>r.lic?`<span class="lic">${E(r.estado)}</span>`:'Normal';
+  const nomb=r=>`${E(r.nombre)}${r.desig&&r.desig.docenteTitularId?' <span class="mini">(reemplazo)</span>':''}`;
+  const tablaCargos=(l,conHoras)=>`<table><thead><tr><th style="width:8%">Plaza</th><th>Cargo</th><th style="width:9%">Nivel</th><th style="width:7%">Turno</th>${conHoras?'<th style="width:5%">Hs</th>':''}<th style="width:10%">DNI</th><th style="width:22%">Agente</th><th style="width:6%">Sit. rev.</th><th style="width:12%">Estado</th></tr></thead>
+    <tbody>${l.map(r=>`<tr${r.desig&&r.desig.docenteTitularId?' class="reemp"':''}><td>${E(r.nroPlaza)}</td><td>${E(r.cargo)}</td><td>${E(r.nivel)}</td><td>${E(r.turno)}</td>${conHoras?`<td class="num">${r.horas||''}</td>`:''}<td>${E(r.dni)}</td><td>${nomb(r)}</td><td>${sit(r)}</td><td>${est(r)}</td></tr>`).join('')}</tbody></table>`;
+  // Profesores agrupados por división, con subtotal de horas
+  const porDiv={};
+  prof.forEach(r=>{ const k=r.division||'Sin división'; (porDiv[k]=porDiv[k]||[]).push(r); });
+  const divKeys=Object.keys(porDiv).sort((a,b)=>(luaAnioCurso(a)-luaAnioCurso(b))||a.localeCompare(b,'es'));
+  const tablaProf=divKeys.length?`<table><thead><tr><th style="width:8%">Plaza</th><th>Espacio curricular</th><th style="width:7%">Turno</th><th style="width:5%">Hs</th><th style="width:10%">DNI</th><th style="width:22%">Agente</th><th style="width:6%">Sit. rev.</th><th style="width:12%">Estado</th></tr></thead><tbody>${
+    divKeys.map(k=>{ const l=porDiv[k], hs=l.filter(r=>!(r.desig&&r.desig.docenteTitularId)).reduce((t,r)=>t+(Number(r.horas)||0),0);
+      return `<tr class="grupo"><td colspan="8">${E(k)} <span class="mini">· ${l.length} agente${l.length!==1?'s':''} · ${hs} hs cátedra</span></td></tr>`
+        +l.map(r=>`<tr${r.desig&&r.desig.docenteTitularId?' class="reemp"':''}><td>${E(r.nroPlaza)}</td><td>${E(r.asignatura||r.cargo)}</td><td>${E(r.turno)}</td><td class="num">${r.horas||''}</td><td>${E(r.dni)}</td><td>${nomb(r)}</td><td>${sit(r)}</td><td>${est(r)}</td></tr>`).join(''); }).join('')
+  }</tbody></table>`:'';
+  let nSec=0; const sec=(t,cont)=>cont?`<section><h3><span>${['I','II','III','IV','V','VI','VII','VIII'][nSec++]}.</span> ${t}</h3>${cont}</section>`:'';
+  const dato=(k,v)=>`<div class="dato"><label>${k}</label><div>${v||'—'}</div></div>`;
+  const tarjeta=(n,t,c)=>`<div class="kpi" style="border-top-color:${c}"><b>${n}</b><span>${t}</span></div>`;
+  const turnos=Array.isArray(inst.turnos)?inst.turnos.join(', '):(inst.turnos||'');
+
+  const html=`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>POI ${anio} — ${E(inst.nombre||'')}</title>
+<style>
+  @page{size:A4 landscape;margin:12mm 12mm 14mm}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:Arial,Helvetica,sans-serif;font-size:9pt;color:#111;background:#e5e7eb}
+  .hoja{background:#fff;max-width:297mm;margin:16px auto;padding:12mm;box-shadow:0 2px 10px rgba(0,0,0,.15)}
+  .enc{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2.5px solid #1a3a5c;padding-bottom:8px;margin-bottom:10px}
+  .enc .inst{font-size:13pt;font-weight:bold;color:#1a3a5c;text-transform:uppercase}
+  .enc .dep{font-size:8.5pt;color:#475569;margin-top:2px}
+  .enc .doc{text-align:right}
+  .enc .doc .t{font-size:14pt;font-weight:bold;text-transform:uppercase;letter-spacing:.5px}
+  .enc .doc .s{font-size:8.5pt;color:#475569}
+  .datos{display:grid;grid-template-columns:repeat(4,1fr);gap:6px 18px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:8px 10px;margin-bottom:10px}
+  .dato label{display:block;font-size:7pt;font-weight:bold;text-transform:uppercase;color:#64748b}
+  .dato div{font-size:9pt;font-weight:600}
+  .kpis{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin-bottom:12px}
+  .kpi{border:1px solid #e2e8f0;border-top:3px solid #1a3a5c;border-radius:5px;padding:5px 6px;text-align:center}
+  .kpi b{display:block;font-size:14pt;color:#0f172a}.kpi span{font-size:7pt;color:#475569;text-transform:uppercase;font-weight:bold}
+  section{margin-bottom:12px}
+  h3{font-size:10pt;color:#fff;background:#1a3a5c;padding:4px 8px;border-radius:4px 4px 0 0;text-transform:uppercase;letter-spacing:.3px;break-after:avoid}
+  h3 span{opacity:.75;margin-right:4px}
+  table{width:100%;border-collapse:collapse}
+  thead{display:table-header-group}
+  th{background:#e2e8f0;color:#1e293b;font-size:7.5pt;text-transform:uppercase;text-align:left;padding:4px 5px;border:1px solid #cbd5e1}
+  td{padding:3.5px 5px;border:1px solid #e2e8f0;vertical-align:top}
+  tbody tr:nth-child(even){background:#fafafa}
+  tr{break-inside:avoid}
+  tr.reemp td{color:#475569}tr.reemp td:nth-child(2)::before{content:"↳ ";color:#94a3b8}
+  tr.grupo td{background:#eef2ff;font-weight:bold;color:#1e3a8a;border-top:1.5px solid #c7d2fe}
+  td.num{text-align:right}
+  .sr{font-weight:bold;font-size:8pt}.lic{color:#15803d;font-weight:bold}.mini{font-size:7.5pt;color:#64748b;font-weight:normal}
+  tr.total td{background:#f1f5f9;font-weight:bold}
+  .vac td{color:#9a3412}
+  .firmas{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin-top:34px;break-inside:avoid}
+  .firma{border-top:1px solid #111;padding-top:5px;text-align:center;font-size:8.5pt}
+  .firma small{display:block;color:#475569}
+  .pie{margin-top:14px;padding-top:6px;border-top:1px solid #cbd5e1;font-size:7pt;color:#64748b;display:flex;justify-content:space-between}
+  .print-btn{position:fixed;top:14px;right:14px;background:#1a3a5c;color:#fff;border:none;padding:10px 22px;border-radius:8px;font-size:12pt;cursor:pointer;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+  @media print{body{background:#fff}.hoja{box-shadow:none;margin:0;padding:0;max-width:none}.print-btn{display:none}}
+</style></head><body>
+<button class="print-btn" onclick="window.print()">🖨️ Imprimir / Guardar PDF</button>
+<div class="hoja">
+  <div class="enc">
+    <div><div class="inst">${E(inst.nombre||'Institución')}</div>
+      <div class="dep">Dirección Departamental de Escuelas${ciudad?' · '+E(ciudad):''} — Consejo General de Educación de Entre Ríos</div></div>
+    <div class="doc"><div class="t">Planta Orgánica Institucional</div><div class="s">Ciclo lectivo ${anio} · Emitida el ${hoy.toLocaleDateString('es-AR')}</div></div>
+  </div>
+  <div class="datos">
+    ${dato('CUE',E(inst.cue))}${dato('Nivel',E(inst.nivel))}${dato('Turnos',E(turnos))}${dato('Localidad',E(ciudad))}
+    ${dato('Domicilio',E(inst.direccion))}${dato('Teléfono',E(inst.telefono))}${dato('Correo',E(inst.email))}${dato('Director/a',E(director?director.nombre:(inst.director||'')))}
+  </div>
+  <div class="kpis">
+    ${tarjeta(filas.length,'Agentes','#1a3a5c')}${tarjeta(dir.length,'Directivos','#6d28d9')}${tarjeta(adm.length,'Administrativos','#0f766e')}${tarjeta(doc.length,'Docentes','#1d4ed8')}
+    ${tarjeta(prof.length,'Profesores','#2563eb')}${tarjeta(vac.length,'Plazas vacías','#c2410c')}${tarjeta(divisiones.length,'Divisiones','#b45309')}${tarjeta(`${totH.c}/${totH.h}`,'Hs cubiertas','#15803d')}
+  </div>
+  ${sec('Personal directivo',dir.length?tablaCargos(dir,false):'')}
+  ${sec('Personal administrativo y preceptores',adm.length?tablaCargos(adm,false):'')}
+  ${sec('Personal docente en cargos',doc.length?tablaCargos(doc,true):'')}
+  ${sec('Profesores por división',tablaProf)}
+  ${sec('Plazas vacías',vac.length?`<table><thead><tr><th style="width:8%">Plaza</th><th>Cargo / Espacio curricular</th><th style="width:9%">Nivel</th><th style="width:8%">Turno</th><th style="width:10%">División</th><th style="width:5%">Hs</th><th style="width:10%">Creación</th><th style="width:10%">Cierre</th></tr></thead><tbody>${vac.map(p=>`<tr class="vac"><td>${E(p.nroPlaza)}</td><td>${E(p.materia)}</td><td>${E(p.nivel||'')}</td><td>${E(p.turno||'')}</td><td>${E(p.curso&&p.curso!=='—'?p.curso:'')}</td><td class="num">${p.horasCatedra||''}</td><td>${F(p.fechaCreacion)}</td><td>${F(p.fechaCierre)}</td></tr>`).join('')}</tbody></table>`:'')}
+  ${sec('Horas cátedra por año y división',horas.length?`<table><thead><tr><th>Año / División</th><th style="width:12%">Turno</th><th style="width:14%">Espacios curriculares</th><th style="width:12%">Horas cátedra</th><th style="width:12%">Cubiertas</th><th style="width:12%">Vacantes</th></tr></thead><tbody>${horas.map(g=>`<tr><td>${E(g.curso)}</td><td>${E(g.turno)}</td><td class="num">${g.espacios}</td><td class="num">${g.horas}</td><td class="num">${g.cubiertas}</td><td class="num">${g.horas-g.cubiertas}</td></tr>`).join('')}<tr class="total"><td colspan="2">Total</td><td class="num">${horas.reduce((t,g)=>t+g.espacios,0)}</td><td class="num">${totH.h}</td><td class="num">${totH.c}</td><td class="num">${totH.h-totH.c}</td></tr></tbody></table>`:'')}
+  ${sec('Agentes con licencia vigente',enLic.length?`<table><thead><tr><th style="width:8%">Plaza</th><th>Cargo</th><th style="width:22%">Agente</th><th>Licencia</th><th style="width:10%">Desde</th><th style="width:10%">Hasta</th><th style="width:14%">N° expediente</th></tr></thead><tbody>${enLic.map(r=>`<tr><td>${E(r.nroPlaza)}</td><td>${E(r.cargo)}</td><td>${E(r.nombre)}</td><td>${E(r.lic.motivo||r.lic.tipo)}</td><td>${F(r.lic.desde)}</td><td>${F(r.lic.hasta||r.lic.desde)}</td><td>${E(r.lic.nroExp||'')}</td></tr>`).join('')}</tbody></table>`:'')}
+  <div class="firmas">
+    <div class="firma">${E(secretario?secretario.nombre:'')}<small>Secretario/a</small></div>
+    <div class="firma">&nbsp;<small>Sello del establecimiento</small></div>
+    <div class="firma">${E(director?director.nombre:'')}<small>Director/a</small></div>
+  </div>
+  <div class="pie"><span>${E(inst.nombre||'')}${inst.cue?' · CUE '+E(inst.cue):''} · ${alumnos} alumnos activos · ${divisiones.length} divisiones</span><span>SGE Secundaria · Powered by Cesar Danderfert</span></div>
+</div></body></html>`;
   const w=window.open('','_blank');
   if(!w){ alert('El navegador bloqueó la ventana. Permití las ventanas emergentes para este sitio.'); return; }
   w.document.open(); w.document.write(html); w.document.close();
