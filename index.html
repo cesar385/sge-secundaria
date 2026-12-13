@@ -8277,7 +8277,7 @@ function renderCursos(){
     const baja=c.estado==='baja';
     return `<div class="curso-card" style="${baja?'opacity:.7;border:1.5px dashed #cbd5e1':''}">
       <div style="font-size:22px;font-weight:800;color:#3a1a5c">${c.nombre}${baja?' <span class="badge badge-red" style="font-size:10px;vertical-align:middle">BAJA</span>':''}</div>
-      <div style="font-size:13px;color:#64748b;margin-bottom:12px">Turno ${c.turno}</div>
+      <div style="font-size:13px;color:#64748b;margin-bottom:12px">${TIPO_CURSO_ETQ[tipoDeCurso(c)]?`<span class="badge badge-teal" style="margin-right:6px">${TIPO_CURSO_ETQ[tipoDeCurso(c)]}</span>`:''}Turno ${c.turno}${c.nivelAdultos?' · '+c.nivelAdultos:''}${c.anioCohorte?' · Cohorte '+c.anioCohorte:''}</div>
       <div style="font-size:13px;color:#334155;margin-bottom:10px">🎓 <strong>Alumnos:</strong> ${alus.length}</div>
       <div>${tags}</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid #e2e8f0">
@@ -8290,62 +8290,109 @@ function renderCursos(){
   return `${sectionHeader('Armado de Cursos',`<button class="btn btn-success" onclick="openNuevoCurso()">+ Nuevo Curso</button>`)}
     <div class="curso-grid">${cards}</div>`;
 }
-// El nombre del curso se arma solo: «3°A - Mañana» (año, división y turno)
+// Tipos de curso. Capacitación laboral y Formación profesional son cursos de
+// adultos: se califican con el Cuadro de Calificación por módulos.
+const TIPOS_CURSO=[
+  ['comun','Curso común (año y división)'],
+  ['adultos','Curso de adultos (año y división)'],
+  ['capacitacion','Capacitación laboral'],
+  ['formacion','Formación profesional'],
+];
+const TIPO_CURSO_PREFIJO={adultos:'A - ',capacitacion:'CL - ',formacion:'FP - '};
+const TIPO_CURSO_ETQ={adultos:'Adultos',capacitacion:'Capacitación laboral',formacion:'Formación profesional'};
+function tipoDeCurso(c){ return (c&&c.tipoCurso)||(c&&c.adultos?'adultos':'comun'); }
+// El nombre del curso se arma solo: «3°A - Mañana», «A - 1°A - Noche»,
+// «CL - Operador Informático Básico - UP Nº 8 - Noche».
 function nombreCursoAuto(año,division,turno,adultos){ return `${adultos?'A - ':''}${año}°${division}${turno?' - '+turno:''}`; }
+function nombreCursoTipo(d){
+  if(d.tipo==='capacitacion'||d.tipo==='formacion')
+    return `${TIPO_CURSO_PREFIJO[d.tipo]}${d.denominacion||'(denominación)'}${d.comision?' - '+d.comision:''}${d.turno?' - '+d.turno:''}`;
+  return nombreCursoAuto(d.año,d.division,d.turno,d.tipo==='adultos');
+}
+function leerFormCurso(){
+  const g=id=>{ const el=document.getElementById(id); return el?String(el.value||'').trim():''; };
+  return {tipo:g('f-tipo-curso')||'comun', año:parseInt(g('f-año'))||null, division:g('f-div'), turno:g('f-turno'),
+    denominacion:g('f-denom'), comision:g('f-comision'), nivel:g('f-nivel-ad'), anioCohorte:parseInt(g('f-cohorte'))||null};
+}
 function actualizarNombreCurso(){
-  const el=document.getElementById('f-nombre-prev');
-  if(el) el.textContent=nombreCursoAuto(v('f-año'),v('f-div'),v('f-turno'),(document.getElementById('f-adultos')||{}).checked);
+  const d=leerFormCurso(), esCap=d.tipo==='capacitacion'||d.tipo==='formacion';
+  const show=(id,on)=>{ const el=document.getElementById(id); if(el) el.style.display=on?'':'none'; };
+  show('f-bloque-anio',!esCap); show('f-bloque-cap',esCap);
+  const lbl=document.getElementById('f-denom-lbl'); if(lbl) lbl.textContent=d.tipo==='formacion'?'Denominación del curso de formación profesional':'Denominación de la capacitación';
+  const el=document.getElementById('f-nombre-prev'); if(el) el.textContent=nombreCursoTipo(d);
+}
+function formCursoHTML(c){
+  c=c||{}; const tipo=tipoDeCurso(c);
+  const o=(l,sel)=>l.map(x=>`<option value="${x}"${String(x)===String(sel)?' selected':''}>${x}</option>`).join('');
+  const esc=t=>String(t==null?'':t).replace(/"/g,'&quot;');
+  return `
+    ${formGroup('Tipo de curso',`<select class="form-input" id="f-tipo-curso" onchange="actualizarNombreCurso()">${TIPOS_CURSO.map(([k,l])=>`<option value="${k}"${k===tipo?' selected':''}>${l}</option>`).join('')}</select>`,true)}
+    <div id="f-bloque-anio" class="form-grid-2">
+      ${formGroup('Año',`<select class="form-input" id="f-año" onchange="actualizarNombreCurso()">${[1,2,3,4,5,6].map(n=>`<option value="${n}"${n===c.año?' selected':''}>${n}° año</option>`).join('')}</select>`,true)}
+      ${formGroup('División',`<select class="form-input" id="f-div" onchange="actualizarNombreCurso()">${o(['A','B','C','D','E','F'],c.division||'A')}</select>`,true)}
+    </div>
+    <div id="f-bloque-cap" style="display:none">
+      ${formGroup('<span id="f-denom-lbl">Denominación de la capacitación</span>',`<input class="form-input" id="f-denom" value="${esc(c.denominacion)}" placeholder="Ej.: Operador Informático Básico" oninput="actualizarNombreCurso()">`,true)}
+      <div class="form-grid-3">
+        ${formGroup('Comisión',`<input class="form-input" id="f-comision" value="${esc(c.comision)}" placeholder="Ej.: UP Nº 8" oninput="actualizarNombreCurso()">`)}
+        ${formGroup('Nivel',`<select class="form-input" id="f-nivel-ad">${o(['','Nivel I','Nivel II','Nivel III'],c.nivelAdultos||'')}</select>`)}
+        ${formGroup('Año (cohorte)',`<input class="form-input" type="number" id="f-cohorte" value="${c.anioCohorte||new Date().getFullYear()}">`)}
+      </div>
+    </div>
+    ${formGroup('Turno',`<select class="form-input" id="f-turno" onchange="actualizarNombreCurso()">${o(['Mañana','Tarde','Noche'],c.turno||'Mañana')}</select>`,true)}
+    <div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:10px 14px;margin:6px 0 4px;font-size:13px;color:#075985">
+      Nombre del curso (se arma automáticamente): <strong id="f-nombre-prev" style="font-size:15px"></strong>
+    </div>
+    <div style="font-size:12px;color:#64748b;margin-top:6px">Los cursos de adultos, de capacitación laboral y de formación profesional se califican con el <strong>Cuadro de Calificación</strong> por módulos (Aprobado / No Aprobado / En Proceso).</div>`;
+}
+function datosCursoValidos(d){
+  if(d.tipo==='capacitacion'||d.tipo==='formacion'){
+    if(!d.denominacion){ alert('Indicá la denominación.'); return false; }
+  } else if(!d.año||!d.division){ alert('Completá año y división.'); return false; }
+  if(!d.turno){ alert('Indicá el turno.'); return false; }
+  return true;
+}
+function camposCurso(d){
+  const esCap=d.tipo==='capacitacion'||d.tipo==='formacion';
+  return {nombre:nombreCursoTipo(d), tipoCurso:d.tipo, adultos:d.tipo!=='comun', turno:d.turno,
+    año:esCap?null:d.año, division:esCap?'':d.division,
+    denominacion:esCap?d.denominacion:'', comision:esCap?d.comision:'', nivelAdultos:esCap?d.nivel:'', anioCohorte:esCap?d.anioCohorte:null};
 }
 function openNuevoCurso(){
-  showModal('Nuevo Curso',`
-    <div class="form-grid-3">
-    ${formGroup('Año',`<select class="form-input" id="f-año" onchange="actualizarNombreCurso()">${[1,2,3,4,5,6].map(n=>`<option value="${n}">${n}° año</option>`).join('')}</select>`,true)}
-    ${formGroup('División',`<select class="form-input" id="f-div" onchange="actualizarNombreCurso()">${['A','B','C','D','E','F'].map(d=>`<option value="${d}">${d}</option>`).join('')}</select>`,true)}
-    ${formGroup('Turno',`<select class="form-input" id="f-turno" onchange="actualizarNombreCurso()">${['Mañana','Tarde','Noche'].map(t=>`<option value="${t}">${t}</option>`).join('')}</select>`,true)}
-    </div>
-    <label style="display:flex;align-items:center;gap:8px;margin:4px 0 10px;font-size:13.5px;cursor:pointer"><input type="checkbox" id="f-adultos" onchange="actualizarNombreCurso()" style="width:17px;height:17px"> Curso de adultos (agrega el prefijo «A - » al nombre)</label>
-    <div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:10px 14px;margin:6px 0 4px;font-size:13px;color:#075985">
-      Nombre del curso (se arma automáticamente): <strong id="f-nombre-prev" style="font-size:15px">${nombreCursoAuto(1,'A','Mañana')}</strong>
-    </div>
+  showModal('Nuevo Curso',`${formCursoHTML({})}
     <div class="form-actions">
       <button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
       <button class="btn btn-success" onclick="saveNuevoCurso()">Crear Curso</button>
     </div>`);
+  actualizarNombreCurso();
 }
 function modificarCurso(id){
   const c=DB.cursos.find(x=>x.id===id); if(!c) return;
-  const ad=!!c.adultos, o=(l,sel)=>l.map(x=>`<option value="${x}"${String(x)===String(sel)?' selected':''}>${x}</option>`).join('');
-  showModal('Modificar curso',`
-    <div class="form-grid-3">
-    ${formGroup('Año',`<select class="form-input" id="f-año" onchange="actualizarNombreCurso()">${[1,2,3,4,5,6].map(n=>`<option value="${n}"${n===c.año?' selected':''}>${n}° año</option>`).join('')}</select>`,true)}
-    ${formGroup('División',`<select class="form-input" id="f-div" onchange="actualizarNombreCurso()">${o(['A','B','C','D','E','F'],c.division)}</select>`,true)}
-    ${formGroup('Turno',`<select class="form-input" id="f-turno" onchange="actualizarNombreCurso()">${o(['Mañana','Tarde','Noche'],c.turno)}</select>`,true)}
-    </div>
-    <label style="display:flex;align-items:center;gap:8px;margin:4px 0 10px;font-size:13.5px;cursor:pointer"><input type="checkbox" id="f-adultos" ${ad?'checked':''} onchange="actualizarNombreCurso()" style="width:17px;height:17px"> Curso de adultos (agrega el prefijo «A - » al nombre)</label>
-    <div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:10px 14px;margin:6px 0 4px;font-size:13px;color:#075985">
-      Nombre del curso (se arma automáticamente): <strong id="f-nombre-prev" style="font-size:15px">${nombreCursoAuto(c.año,c.division,c.turno,ad)}</strong>
-    </div>
+  showModal('Modificar curso',`${formCursoHTML(c)}
     <div style="font-size:12px;color:#64748b;margin:8px 0">Actual: <strong>${c.nombre}</strong>. Si cambia el nombre, se actualiza también en los alumnos, designaciones y movimientos del curso.</div>
     <div class="form-actions">
       <button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
       <button class="btn btn-success" onclick="guardarModificacionCurso(${id})">Guardar cambios</button>
     </div>`);
+  actualizarNombreCurso();
 }
 function guardarModificacionCurso(id){
   const c=DB.cursos.find(x=>x.id===id); if(!c) return;
-  const año=parseInt(v('f-año')), division=v('f-div'), turno=v('f-turno'), adultos=!!(document.getElementById('f-adultos')||{}).checked;
-  const nombre=nombreCursoAuto(año,division,turno,adultos);
+  const d=leerFormCurso(); if(!datosCursoValidos(d)) return;
+  const campos=camposCurso(d), nombre=campos.nombre;
   if(DB.cursos.some(x=>x.id!==id&&x.nombre===nombre)){ showToast('Ya existe el curso '+nombre+'.','#991b1b'); return; }
   const viejo=c.nombre;
   if(nombre!==viejo){
     DB.alumnos.forEach(a=>{ if(a.curso===viejo) a.curso=nombre; });
-    (DB.designaciones||[]).forEach(d=>{ if(d.curso===viejo) d.curso=nombre; });
+    (DB.designaciones||[]).forEach(x=>{ if(x.curso===viejo) x.curso=nombre; });
     (DB.plazas||[]).forEach(p=>{ if(p.curso===viejo) p.curso=nombre; });
     (DB.movimientosAlumnos||[]).forEach(m=>{ if(m.curso===viejo) m.curso=nombre; });
     (DB.cierreNotas||[]).forEach(m=>{ if(m.curso===viejo) m.curso=nombre; });
     (DB.materiasAdeudadas||[]).forEach(m=>{ if(m.curso===viejo) m.curso=nombre; });
+    (DB.calificacionesAdultos||[]).forEach(m=>{ if(m.curso===viejo) m.curso=nombre; });
+    (DB.preinscripciones||[]).forEach(m=>{ if(m.curso===viejo) m.curso=nombre; });
   }
-  Object.assign(c,{nombre,año,division,turno,adultos});
+  Object.assign(c,campos);
   guardarEstado(); closeModal(); navigate('cursos'); showToast('✅ Curso modificado');
 }
 // Confirmaciones dentro de la propia pantalla (no dependen de confirm()/alert() del navegador)
@@ -8380,12 +8427,10 @@ function confirmarEliminarCurso(id){
   guardarEstado(); closeModal(); navigate('cursos'); showToast('Curso eliminado');
 }
 function saveNuevoCurso(){
-  const año=parseInt(v('f-año')), division=v('f-div'), turno=v('f-turno');
-  if(!año||!division||!turno){alert('Completá año, división y turno.');return;}
-  const adultos=!!(document.getElementById('f-adultos')||{}).checked;
-  const nombre=nombreCursoAuto(año,division,turno,adultos);
-  if(DB.cursos.some(c=>c.nombre===nombre)){showToast('Ya existe el curso '+nombre+'.','#991b1b');return;}
-  DB.cursos.push({id:uid(),nombre,año,division,turno,adultos});
+  const d=leerFormCurso(); if(!datosCursoValidos(d)) return;
+  const campos=camposCurso(d);
+  if(DB.cursos.some(c=>c.nombre===campos.nombre)){showToast('Ya existe el curso '+campos.nombre+'.','#991b1b');return;}
+  DB.cursos.push({id:uid(),...campos});
   guardarEstado();
   closeModal();navigate('cursos');
 }
@@ -15256,7 +15301,8 @@ const ADU_MOD=[['A','Aprobado'],['NA','No Aprobado'],['EP','En Proceso']];
 const ADU_ROMANOS=['I','II','III','IV','V','VI','VII','VIII'];
 function esCursoAdultos(nombre){
   const c=(DB.cursos||[]).find(x=>x.nombre===nombre);
-  if(c&&c.adultos) return true;
+  if(c&&(c.adultos||['adultos','capacitacion','formacion'].includes(c.tipoCurso))) return true;
+  if(/^\s*(CL|FP)\s*-\s/.test(String(nombre||''))) return true;
   if(/^\s*A\s*-\s/.test(String(nombre||''))) return true;
   // Institución cargada con tipo "Adultos" (Configuración › Instituciones).
   const inst=typeof instActual==='function'?instActual():null;
@@ -15271,8 +15317,8 @@ function aduRegistros(curso,materia,anio){
 function aduCabecera(curso,materia,anio){
   const r=aduRegistros(curso,materia,anio).find(x=>x.cabecera)||{};
   const c=(DB.cursos||[]).find(x=>x.nombre===curso)||{};
-  return Object.assign({comision:String(curso||'').replace(/^\s*A\s*-\s*/,''), nivel:c.nivelAdultos||'', modulos:4,
-    coordinacion:'Coordinación Departamental de Educación de Jóvenes y Adultos', denominacion:materia}, r.cabecera||{});
+  return Object.assign({comision:c.comision||String(curso||'').replace(/^\s*A\s*-\s*/,''), nivel:c.nivelAdultos||'', modulos:4,
+    coordinacion:'Coordinación Departamental de Educación de Jóvenes y Adultos', denominacion:c.denominacion||materia}, r.cabecera||{});
 }
 function aduNombreLista(a){ const x=luaApeNom(a); return `${x.ape} ${x.nom}`.trim().toUpperCase(); }
 function aduDni(d){ return String(d||'').replace(/\D/g,''); }

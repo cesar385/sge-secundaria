@@ -150,6 +150,24 @@ E(ED); E("aduModulos('A - 1°UP8 - Noche','Operador Informático Básico','lua',
 E("document.querySelector('.main-content').innerHTML=aduEditorHTML('A - 1°UP8 - Noche','Operador Informático Básico','lua')");
 const ed3=w.document.querySelector('.main-content').innerHTML;
 ok(ed3.includes('Módulo III')&&!ed3.includes('Módulo IV'),'quitar módulos');
+// Nuevo curso de capacitación laboral
+E("openNuevoCurso()"); const $=id=>w.document.getElementById(id);
+$('f-tipo-curso').value='capacitacion'; E("actualizarNombreCurso()");
+ok($('f-bloque-cap').style.display===''&&$('f-bloque-anio').style.display==='none','Nuevo curso: al elegir Capacitación laboral pide denominación y comisión');
+$('f-denom').value='Operador Informático Básico'; $('f-comision').value='UP Nº 8'; $('f-nivel-ad').value='Nivel II'; $('f-turno').value='Noche'; E("actualizarNombreCurso()");
+ok($('f-nombre-prev').textContent==='CL - Operador Informático Básico - UP Nº 8 - Noche','nombre automático del curso de capacitación');
+E("saveNuevoCurso()");
+const cc=E("JSON.stringify(DB.cursos.find(c=>c.tipoCurso==='capacitacion'))");
+ok(cc&&cc.includes('"adultos":true')&&cc.includes('"nivelAdultos":"Nivel II"'),'se crea como curso de adultos con su nivel');
+ok(E("esCursoAdultos('CL - Operador Informático Básico - UP Nº 8 - Noche')"),'usa el cuadro de calificación');
+const cab=E("JSON.stringify(aduCabecera('CL - Operador Informático Básico - UP Nº 8 - Noche','Informática',2026))");
+ok(cab.includes('"comision":"UP Nº 8"')&&cab.includes('"denominacion":"Operador Informático Básico"')&&cab.includes('Nivel II'),'el cuadro toma denominación, comisión y nivel del curso');
+E("openNuevoCurso()"); $('f-tipo-curso').value='formacion'; $('f-denom').value='Electricista domiciliario'; $('f-turno').value='Tarde'; E("saveNuevoCurso()");
+ok(E("DB.cursos.some(c=>c.nombre==='FP - Electricista domiciliario - Tarde'&&c.tipoCurso==='formacion')"),'curso de formación profesional');
+const idc=E("DB.cursos.find(c=>c.tipoCurso==='formacion').id"); E("modificarCurso("+idc+")"); $('f-comision').value='Com. 2'; E("guardarModificacionCurso("+idc+")");
+ok(E("DB.cursos.some(c=>c.nombre==='FP - Electricista domiciliario - Com. 2 - Tarde')"),'modificar curso de formación profesional');
+E("openNuevoCurso()"); $('f-año').value='2'; $('f-div').value='B'; $('f-turno').value='Mañana'; E("saveNuevoCurso()");
+ok(E("DB.cursos.some(c=>c.nombre==='2°B - Mañana'&&!c.adultos)"),'el curso común sigue igual');
 luaF={};
 E("luaF={bnC:'A - 1°UP8 - Noche'}");
 ok(E("luaBolNotas()").includes('curso de adultos'),'Boletines › carga de notas usa el cuadro de adultos');
