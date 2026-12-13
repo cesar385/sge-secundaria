@@ -15301,7 +15301,10 @@ function aduEditorHTML(curso,materia,ctx){
       ${formGroup('Denominación de la capacitación / espacio',`<input class="form-input" id="adu-den" value="${luaEsc(cab.denominacion)}">`)}
       ${formGroup('Comisión',`<input class="form-input" id="adu-com" value="${luaEsc(cab.comision)}">`)}
       ${formGroup('Nivel',`<input class="form-input" id="adu-niv" value="${luaEsc(cab.nivel)}" placeholder="Ej.: Nivel II">`)}
-      ${formGroup('Cantidad de módulos',`<select class="form-input" id="adu-nmod" onchange="aduCambiarModulos(${k},this.value)">${[1,2,3,4,5,6,7,8].map(n=>`<option${n===nMod?' selected':''}>${n}</option>`).join('')}</select>`)}
+      ${formGroup('Módulos',`<div style="display:flex;gap:8px;align-items:center"><input type="hidden" id="adu-nmod" value="${nMod}">
+        <button type="button" class="btn btn-ghost btn-sm" onclick="aduModulos(${k},-1)"${nMod<=1?' disabled':''} title="Quitar el último módulo">➖ Quitar</button>
+        <strong style="min-width:90px;text-align:center">${nMod} módulo${nMod!==1?'s':''}</strong>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="aduModulos(${k},1)"${nMod>=8?' disabled':''} title="Agregar un módulo">➕ Agregar</button></div>`)}
       ${formGroup('Coordinación',`<input class="form-input" id="adu-coord" value="${luaEsc(cab.coordinacion)}">`)}</div>`)
    +luaCard(`Cuadro de Calificación ${y} — ${luaEsc(curso)} — ${luaEsc(materia)}`, al.length?`<div style="overflow-x:auto"><table><thead><tr><th>Nº</th><th>Nombre y Apellido</th><th>D.N.I. Nº</th>${Array.from({length:nMod},(_,i)=>`<th style="text-align:center">Módulo ${ADU_ROMANOS[i]}</th>`).join('')}<th>Asistencia</th><th>Estado</th><th>Observaciones</th></tr></thead><tbody>${filas}</tbody></table></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn btn-success" onclick="aduGrabar(${k})">💾 Guardar cuadro</button>
@@ -15316,8 +15319,18 @@ function aduLeerCabecera(){
   const g=id=>(document.getElementById(id)||{}).value||'';
   return {denominacion:g('adu-den').trim(), comision:g('adu-com').trim(), nivel:g('adu-niv').trim(), modulos:Number(g('adu-nmod'))||4, coordinacion:g('adu-coord').trim()};
 }
-function aduCambiarModulos(curso,materia,ctx,n){
+// Suma o quita un módulo (de 1 a 8). Lo cargado se guarda antes de redibujar.
+function aduModulos(curso,materia,ctx,delta){
+  const inp=document.getElementById('adu-nmod'); if(!inp) return;
+  const actual=Number(inp.value)||4, nuevo=Math.min(8,Math.max(1,actual+delta));
+  if(nuevo===actual) return;
+  if(delta<0){
+    const conDatos=[...document.querySelectorAll(`.adu-m[data-k="${actual-1}"]`)].some(s=>s.value);
+    if(conDatos&&!confirm(`El Módulo ${ADU_ROMANOS[actual-1]} tiene calificaciones cargadas. ¿Quitarlo igualmente? Se borran esas calificaciones.`)) return;
+  }
+  inp.value=nuevo;
   aduGrabar(curso,materia,ctx,false,true);
+  showToast(delta>0?`➕ Se agregó el Módulo ${ADU_ROMANOS[nuevo-1]}.`:`➖ Se quitó el Módulo ${ADU_ROMANOS[actual-1]}.`);
 }
 function aduGrabar(curso,materia,ctx,imprimir,silencioso){
   aduEnsure();
