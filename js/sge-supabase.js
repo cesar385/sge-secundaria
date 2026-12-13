@@ -34,7 +34,7 @@
     'antecedentesAgente','liquidaciones','liqExcluidas','credenciales','competenciasExtra',
     'puntajesCap','solicitudesPlaza','alumnos','notas','asistencias','asistenciasMateria',
     'justificaciones','movimientosAlumnos','pases','materiasAdeudadas','serviciosAlumno',
-    'preinscripciones','cursos','plazas','comunicados','diasClase','cierreNotas','configBoletin',
+    'preinscripciones','calificacionesAdultos','cursos','plazas','comunicados','diasClase','cierreNotas','configBoletin',
   ];
   const VINCULOS = ['docenteId', 'preceptorId', 'alumnoId', 'hijoIds', 'instituciones'];
   const NO_DATOS = ['id', 'usuario', 'rol', 'estado', 'institucionId', 'claveHash', 'clave', ...VINCULOS];

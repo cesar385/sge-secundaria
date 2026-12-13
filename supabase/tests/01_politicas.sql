@@ -117,6 +117,13 @@ select t_eq((select count(*)::text from public.perfiles), '1', 'docente ve sólo
 -- carga nota a su alumno: sí
 update public.registros set datos = jsonb_set(datos,'{nota}','9') where coleccion='notas' and id='900';
 select t_eq((select datos->>'nota' from public.registros where coleccion='notas' and id='900'), '9', 'docente modifica nota de su alumno');
+-- cuadro de calificación de adultos de su alumno: sí; de alumno ajeno: no
+insert into public.registros(institucion_id,coleccion,id,datos) values (1,'calificacionesAdultos','c1','{"alumnoId":100,"estado":"Aprobado"}');
+select t_eq(t_ids('calificacionesAdultos'), '1:c1', 'docente carga el cuadro de adultos de su alumno');
+do $$ begin
+  insert into public.registros(institucion_id,coleccion,id,datos) values (1,'calificacionesAdultos','c2','{"alumnoId":101,"estado":"Aprobado"}');
+  raise exception 'FALLA: docente cargó cuadro de adultos a alumno ajeno';
+exception when insufficient_privilege then raise notice 'ok  docente no carga cuadro de adultos a alumnos ajenos'; end $$;
 -- nota a alumno de otro curso: no
 do $$ begin
   insert into public.registros(institucion_id,coleccion,id,datos) values (1,'notas','999','{"alumnoId":101,"nota":1}');

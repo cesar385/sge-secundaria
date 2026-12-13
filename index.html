@@ -438,7 +438,7 @@ function createEmptyInstData(){
     traslados:[], permutas:[], bajasTramite:[], certificacionesMedicas:[], antecedentesAgente:[],
     liquidaciones:[], liqExcluidas:[], credenciales:[], competenciasExtra:[], puntajesCap:[],
     asistenciasMateria:[], preinscripciones:[], movimientosAlumnos:[], pases:[], materiasAdeudadas:[],
-    diasClase:[], cierreNotas:[], serviciosAlumno:[],
+    diasClase:[], cierreNotas:[], serviciosAlumno:[], calificacionesAdultos:[],
   };
 }
 
@@ -14678,7 +14678,7 @@ function luaAnioCurso(nombre){ const m=String(nombre||'').match(/\d+/); return m
 
 function luaEnsure(data){
   data=data||DB;
-  ['preinscripciones','movimientosAlumnos','pases','materiasAdeudadas','diasClase','cierreNotas','serviciosAlumno','configBoletin']
+  ['preinscripciones','movimientosAlumnos','pases','materiasAdeudadas','diasClase','cierreNotas','serviciosAlumno','configBoletin','calificacionesAdultos']
     .forEach(k=>{ if(!Array.isArray(data[k])) data[k]=[]; });
   if(!data.configBoletin.length) data.configBoletin.push({id:1,conceptos:false,observaciones:false,extras:[]});
   (data.alumnos||[]).forEach(a=>{
@@ -15246,6 +15246,130 @@ function luaMateriasCurso(){
   const s=new Set(DB.notas.map(n=>n.materia)); ['Matemática','Lengua','Historia','Geografía','Biología','Física','Química','Inglés','Educación Física'].forEach(m=>s.add(m));
   DB.configBoletin[0].extras.forEach(e=>s.add(e.materia)); return [...s].sort();
 }
+// ═════════════════════════════════════════════════════════════════════
+// CURSOS DE ADULTOS — Cuadro de Calificación (formato Coordinación
+// Departamental de Educación de Jóvenes y Adultos): Módulos I…IV,
+// Asistencia, Estado (Aprobado / No Aprobado / En Proceso) y Observaciones.
+// ═════════════════════════════════════════════════════════════════════
+const ADU_ESTADOS=['Aprobado','No Aprobado','En Proceso'];
+const ADU_MOD=[['A','Aprobado'],['NA','No Aprobado'],['EP','En Proceso']];
+const ADU_ROMANOS=['I','II','III','IV','V','VI','VII','VIII'];
+function esCursoAdultos(nombre){
+  const c=(DB.cursos||[]).find(x=>x.nombre===nombre);
+  if(c&&c.adultos) return true;
+  if(/^\s*A\s*-\s/.test(String(nombre||''))) return true;
+  // Institución cargada con tipo "Adultos" (Configuración › Instituciones).
+  const inst=typeof instActual==='function'?instActual():null;
+  return !!(inst&&inst.tipo==='Adultos');
+}
+function aduEnsure(){ if(!Array.isArray(DB.calificacionesAdultos)) DB.calificacionesAdultos=[]; }
+function aduRegistros(curso,materia,anio){
+  aduEnsure();
+  return DB.calificacionesAdultos.filter(r=>r.curso===curso&&r.materia===materia&&Number(r.anio)===Number(anio));
+}
+// Datos de cabecera del cuadro (se guardan en cada fila del cuadro).
+function aduCabecera(curso,materia,anio){
+  const r=aduRegistros(curso,materia,anio).find(x=>x.cabecera)||{};
+  const c=(DB.cursos||[]).find(x=>x.nombre===curso)||{};
+  return Object.assign({comision:String(curso||'').replace(/^\s*A\s*-\s*/,''), nivel:c.nivelAdultos||'', modulos:4,
+    coordinacion:'Coordinación Departamental de Educación de Jóvenes y Adultos', denominacion:materia}, r.cabecera||{});
+}
+function aduNombreLista(a){ const x=luaApeNom(a); return `${x.ape} ${x.nom}`.trim().toUpperCase(); }
+function aduDni(d){ return String(d||'').replace(/\D/g,''); }
+function aduEstadoSugerido(mods){
+  const v=mods.filter(Boolean);
+  if(!v.length) return '';
+  if(v.includes('NA')) return 'No Aprobado';
+  if(v.length===mods.length&&v.every(x=>x==='A')) return 'Aprobado';
+  return 'En Proceso';
+}
+// Editor del cuadro. ctx = 'doc' (docente) o 'lua' (administración).
+function aduEditorHTML(curso,materia,ctx){
+  const y=luaAnio(), cab=aduCabecera(curso,materia,y), nMod=Math.min(8,Math.max(1,Number(cab.modulos)||4));
+  const regs=aduRegistros(curso,materia,y);
+  const al=DB.alumnos.filter(a=>a.curso===curso&&luaCursando(a)).sort((a,b)=>aduNombreLista(a).localeCompare(aduNombreLista(b),'es'));
+  const optMod=v=>'<option value=""></option>'+ADU_MOD.map(([k,l])=>`<option value="${k}"${v===k?' selected':''} title="${l}">${k}</option>`).join('');
+  const filas=al.map((a,i)=>{ const r=regs.find(x=>x.alumnoId===a.id)||{}; const mods=r.modulos||[];
+    return `<tr data-al="${a.id}"><td style="text-align:center">${i+1}</td><td style="white-space:nowrap">${luaEsc(aduNombreLista(a))}</td><td>${luaEsc(aduDni(a.dni))}</td>
+      ${Array.from({length:nMod},(_,k)=>`<td><select class="form-input adu-m" data-k="${k}" style="width:62px;padding:4px" onchange="aduSugerir(this)">${optMod(mods[k]||'')}</select></td>`).join('')}
+      <td><input class="form-input adu-as" style="width:70px;padding:4px" value="${luaEsc(r.asistencia||'')}" placeholder="%"></td>
+      <td><select class="form-input adu-e" style="width:130px;padding:4px">${luaOpts(['',...ADU_ESTADOS],r.estado||'')}</select></td>
+      <td><input class="form-input adu-o" style="min-width:160px;padding:4px" value="${luaEsc(r.obs||'')}"></td></tr>`; }).join('');
+  const k=`'${luaEsc(curso).replace(/'/g,"\\'")}','${luaEsc(materia).replace(/'/g,"\\'")}','${ctx}'`;
+  return luaNota('📋 Curso de <strong>adultos</strong>: se califica por módulos con la escala <strong>Aprobado (A) – No Aprobado (NA) – En Proceso (EP)</strong>, más asistencia, estado final y observaciones. El estado se sugiere solo a partir de los módulos y lo podés cambiar.')
+   +luaCard('Datos del cuadro',`<div class="form-grid-2">
+      ${formGroup('Denominación de la capacitación / espacio',`<input class="form-input" id="adu-den" value="${luaEsc(cab.denominacion)}">`)}
+      ${formGroup('Comisión',`<input class="form-input" id="adu-com" value="${luaEsc(cab.comision)}">`)}
+      ${formGroup('Nivel',`<input class="form-input" id="adu-niv" value="${luaEsc(cab.nivel)}" placeholder="Ej.: Nivel II">`)}
+      ${formGroup('Cantidad de módulos',`<select class="form-input" id="adu-nmod" onchange="aduCambiarModulos(${k},this.value)">${[1,2,3,4,5,6,7,8].map(n=>`<option${n===nMod?' selected':''}>${n}</option>`).join('')}</select>`)}
+      ${formGroup('Coordinación',`<input class="form-input" id="adu-coord" value="${luaEsc(cab.coordinacion)}">`)}</div>`)
+   +luaCard(`Cuadro de Calificación ${y} — ${luaEsc(curso)} — ${luaEsc(materia)}`, al.length?`<div style="overflow-x:auto"><table><thead><tr><th>Nº</th><th>Nombre y Apellido</th><th>D.N.I. Nº</th>${Array.from({length:nMod},(_,i)=>`<th style="text-align:center">Módulo ${ADU_ROMANOS[i]}</th>`).join('')}<th>Asistencia</th><th>Estado</th><th>Observaciones</th></tr></thead><tbody>${filas}</tbody></table></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn btn-success" onclick="aduGrabar(${k})">💾 Guardar cuadro</button>
+      <button class="btn btn-primary" onclick="aduGrabar(${k},true)">🖨️ Guardar e imprimir Cuadro de Calificación</button></div>`
+      :'<div class="empty-msg">No hay alumnos cursando en este curso.</div>');
+}
+function aduSugerir(sel){
+  const tr=sel.closest('tr'), mods=[...tr.querySelectorAll('.adu-m')].map(s=>s.value), e=tr.querySelector('.adu-e');
+  const sug=aduEstadoSugerido(mods); if(sug) e.value=sug;
+}
+function aduLeerCabecera(){
+  const g=id=>(document.getElementById(id)||{}).value||'';
+  return {denominacion:g('adu-den').trim(), comision:g('adu-com').trim(), nivel:g('adu-niv').trim(), modulos:Number(g('adu-nmod'))||4, coordinacion:g('adu-coord').trim()};
+}
+function aduCambiarModulos(curso,materia,ctx,n){
+  aduGrabar(curso,materia,ctx,false,true);
+}
+function aduGrabar(curso,materia,ctx,imprimir,silencioso){
+  aduEnsure();
+  const y=luaAnio(), cab=aduLeerCabecera(), docId=ctx==='doc'?(acDocenteActual()||{}).id:null;
+  let n=0;
+  document.querySelectorAll('tr[data-al]').forEach(tr=>{
+    const id=Number(tr.dataset.al);
+    const mods=[...tr.querySelectorAll('.adu-m')].map(s=>s.value);
+    const asis=tr.querySelector('.adu-as').value.trim(), est=tr.querySelector('.adu-e').value, obs=tr.querySelector('.adu-o').value.trim();
+    let r=DB.calificacionesAdultos.find(x=>x.alumnoId===id&&x.curso===curso&&x.materia===materia&&Number(x.anio)===y);
+    if(!r){ r={id:luaId(),alumnoId:id,curso,materia,anio:y}; DB.calificacionesAdultos.push(r); }
+    Object.assign(r,{modulos:mods,asistencia:asis,estado:est,obs,cabecera:cab}); if(docId) r.docenteId=docId;
+    n++;
+  });
+  guardarEstado();
+  if(!silencioso) showToast(`✅ Cuadro guardado (${n} alumno${n!==1?'s':''}).`);
+  if(imprimir) aduImprimir(curso,materia,ctx);
+  else if(ctx==='doc') acRefresh(); else luaRefresh();
+}
+// Documento con el formato del "Cuadro de Calificación" de la Coordinación de J. y A.
+function aduImprimir(curso,materia,ctx){
+  const y=luaAnio(), cab=aduCabecera(curso,materia,y), nMod=Math.min(8,Math.max(1,Number(cab.modulos)||4));
+  const regs=aduRegistros(curso,materia,y), inst=instActual()||{};
+  const al=DB.alumnos.filter(a=>a.curso===curso&&luaCursando(a)).sort((a,b)=>aduNombreLista(a).localeCompare(aduNombreLista(b),'es'));
+  // Capacitador/a: el docente que carga o el designado en esa materia y curso.
+  let doc=ctx==='doc'?acDocenteActual():null;
+  if(!doc){ const d=(DB.designaciones||[]).find(x=>x.curso&&acNorm(curso).includes(acNorm(x.curso))&&x.materia===materia&&x.estado==='activa'); doc=d&&DB.docentes.find(x=>x.id===d.docenteId); }
+  const nomDoc=doc?(doc.apellido&&doc.nombres?`${doc.apellido} ${doc.nombres}`:doc.nombre):'';
+  const etq=v=>({A:'A',NA:'NA',EP:'EP'}[v]||'');
+  const minFilas=Math.max(al.length,20);
+  const filas=Array.from({length:minFilas},(_,i)=>{ const a=al[i]; const r=a?(regs.find(x=>x.alumnoId===a.id)||{}):{}; const m=r.modulos||[];
+    return `<tr><td class="c">${a?i+1:''}</td><td class="l">${a?luaEsc(aduNombreLista(a)):''}</td><td class="c">${a?luaEsc(aduDni(a.dni)):''}</td>${Array.from({length:nMod},(_,k)=>`<td class="c">${etq(m[k])}</td>`).join('')}<td class="c">${luaEsc(r.asistencia||'')}</td><td class="c">${luaEsc(r.estado||'')}</td><td class="l">${luaEsc(r.obs||'')}</td></tr>`; }).join('');
+  const html=`<div class="cc">
+    <div class="cc-t">Cuadro de Calificación ${y}</div>
+    <div class="cc-l"><span>${luaEsc(cab.coordinacion)}</span><span>CUE: ${luaEsc(inst.cue||'')}</span></div>
+    <div class="cc-l"><span>Capacitador/a Laboral: <strong>${luaEsc(nomDoc)}</strong></span></div>
+    <div class="cc-l"><span>Denominación de la Capacitación: <strong>“${luaEsc(cab.denominacion||materia)}”</strong></span><span>Comisión: <strong>${luaEsc(cab.comision)}</strong></span><span><strong>${luaEsc(cab.nivel)}</strong></span></div>
+    <div class="cc-l"><span>Escala de calificación: Aprobado - No Aprobado – En Proceso</span></div>
+    <table><thead><tr><th style="width:5%">Nº de Orden</th><th>Nombre y Apellido</th><th style="width:10%">D.N.I. Nº</th>${Array.from({length:nMod},(_,i)=>`<th style="width:${Math.round(32/nMod)}%">Módulo ${ADU_ROMANOS[i]}</th>`).join('')}<th style="width:8%">Asistencia</th><th style="width:11%">Estado<br><span style="font-weight:normal;font-size:9px">(Aprobado/No Aprobado/En Proceso)</span></th><th style="width:14%">Observaciones</th></tr></thead><tbody>${filas}</tbody></table>
+    <div class="cc-f"><div>Firma y Aclaración del Instructor</div><div>Firma y Aclaración del Coordinador Departamental de J. y A.</div></div>
+  </div>`;
+  const css=`.cc{font-family:Arial,Helvetica,sans-serif;color:#000}
+    .cc-t{text-align:center;font-weight:bold;font-size:16px;margin:0 0 8px}
+    .cc-l{display:flex;gap:40px;flex-wrap:wrap;font-size:12px;margin:3px 0}
+    .cc table{margin-top:8px;table-layout:fixed;width:100%}
+    .cc th{background:#f2f2f2;font-size:10.5px!important;vertical-align:middle;text-transform:none!important;letter-spacing:0!important;color:#000!important;font-weight:bold;padding:4px 3px!important;white-space:normal!important}
+    .cc td{font-size:11px!important;height:20px;padding:2px 4px!important;overflow:hidden}.cc td.l{text-align:left!important}.cc td.c{text-align:center!important}
+    .cc-f{display:flex;justify-content:space-around;margin-top:46px;font-size:11px;text-align:center}
+    .cc-f div{border-top:1px dotted #000;padding-top:4px;min-width:300px}`;
+  luaImprimir(`Cuadro de Calificación ${y} — ${curso} — ${materia}`,html,{css,orient:'landscape'});
+}
+
 function luaBoletines(){
   const sub=luaSub.boletines;
   const tabs=luaSubTabs('boletines',[['notas','Carga de notas finales'],['cierre','Cierre de notas por división'],['libreta','Libreta de calificaciones'],['consulta','Consulta de notas'],['adeudadas','Materias adeudadas'],['herr','Herramientas']]);
@@ -15253,6 +15377,12 @@ function luaBoletines(){
 }
 function luaBolNotas(){
   const c=luaF.bnC||'', m=luaF.bnM||'', p=luaF.bnP||'', y=luaAnio();
+  if(c&&esCursoAdultos(c)){
+    return luaCard('Carga de notas — curso de adultos',`<div class="form-grid-2">
+      ${formGroup('División',luaSel('lua-bn-c',luaCursoOpts(c),c,"luaSet('bnC',this.value)"),true)}
+      ${formGroup('Capacitación / asignatura',luaSel('lua-bn-m',luaOpts(luaMateriasCurso(),m,'Seleccione'),m,"luaSet('bnM',this.value)"),true)}</div>`)
+      +(m?aduEditorHTML(c,m,'lua'):'');
+  }
   let html=luaCard('Carga de notas finales',`<div class="form-grid-2">
     ${formGroup('División',luaSel('lua-bn-c',luaCursoOpts(c),c,"luaSet('bnC',this.value)"),true)}
     ${formGroup('Asignatura',luaSel('lua-bn-m',luaOpts(luaMateriasCurso(),m,'Seleccione'),m,"luaSet('bnM',this.value)"),true)}
@@ -15605,6 +15735,11 @@ function renderDocNotas(){
   if(doc.autorizaBoletin===false) return sectionHeader('Cargar Notas')+luaNota('🔒 La administración no te habilitó la carga de notas en el boletín. Consultá en la secretaría de la escuela.','warn');
   const sel=acF.nSel||'', per=acF.nPer||'', y=luaAnio();
   const m=mis.find(x=>x.k===sel);
+  // Curso de adultos: cuadro de calificación por módulos (sin períodos).
+  if(m&&esCursoAdultos(m.curso)){
+    return sectionHeader('Cargar Notas de mi materia')+luaCard('',`<div class="form-grid-2">${formGroup('Curso y materia',acSelectorMaterias(mis,sel,"acSetNSel"))}</div>`)
+      +aduEditorHTML(m.curso,m.materia,'doc');
+  }
   let html=sectionHeader('Cargar Notas de mi materia')+luaNota('Cargás las notas <strong>de tu materia</strong> en tus cursos. Aparecen automáticamente en la libreta de cada alumno.')
    +luaCard('',`<div class="form-grid-2">${formGroup('Curso y materia',acSelectorMaterias(mis,sel,"acSetNSel"))}
      ${formGroup('Período evaluatorio',`<select class="form-input" onchange="acSet('nPer',this.value)"><option value="">Seleccione</option>${LUA_PERIODOS.map(([n,l])=>`<option value="${n}"${n===per?' selected':''}>${l}</option>`).join('')}</select>`)}</div>`);
