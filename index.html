@@ -15433,13 +15433,13 @@ function aduImprimir(curso,materia,ctx){
   const etq=v=>({A:'Aprobado',NA:'No Aprobado',EP:'En Proceso'}[v]||'');
   const minFilas=Math.max(al.length,15);
   const filas=Array.from({length:minFilas},(_,i)=>{ const a=al[i]; const r=a?(regs.find(x=>x.alumnoId===a.id)||{}):{}; const m=r.modulos||[];
-    return `<tr><td class="c">${a?i+1:''}</td><td class="l nom"${a&&aduNombreLista(a).length>34?' style="font-size:9.5pt!important"':''}>${a?luaEsc(aduNombreLista(a)):''}</td><td class="c">${a?luaEsc(aduDni(a.dni)):''}</td>${Array.from({length:nMod},(_,k)=>`<td class="c">${etq(m[k])}</td>`).join('')}<td class="c">${luaEsc(r.asistencia||'')}</td><td class="c">${luaEsc(r.estado||'')}</td><td class="c obs">${/egres/i.test(r.obs||'')?`<strong>${luaEsc(r.obs)}</strong>`:luaEsc(r.obs||'')}</td></tr>`; }).join('');
+    return `<tr><td class="c">${a?i+1:''}</td><td class="l nom"${a&&aduNombreLista(a).length>30?` style="font-size:${aduNombreLista(a).length>36?'8.5':'9.5'}pt!important"`:''}>${a?luaEsc(aduNombreLista(a)):''}</td><td class="c">${a?luaEsc(aduDni(a.dni)):''}</td>${Array.from({length:nMod},(_,k)=>`<td class="c">${etq(m[k])}</td>`).join('')}<td class="c">${luaEsc(r.asistencia||'')}</td><td class="c">${luaEsc(r.estado||'')}</td><td class="c obs"${String(r.obs||'').length>20?' style="font-size:9.5pt!important"':''}>${/egres/i.test(r.obs||'')?`<strong>${luaEsc(r.obs)}</strong>`:luaEsc(r.obs||'')}</td></tr>`; }).join('');
   const html=`<div class="cc">
     <div class="cc-h"><div class="cc-logo"><img src="${LOGO_CGE_ER}" alt="Consejo General de Educación - Gobierno de Entre Ríos"></div><div class="cc-t">Cuadro de Calificación ${y}</div><div></div></div>
     <div class="cc-l"><span>${luaEsc(cab.coordinacion)}</span><span>CUE: ${luaEsc(inst.cue||'')}</span></div>
     <div class="cc-l"><span>Capacitador/a Laboral: <strong>${luaEsc(nomDoc)}</strong></span></div>
     <div class="cc-l"><span>Denominación de la Capacitación: <strong>“${luaEsc(cab.denominacion||materia)}”</strong></span><span>Comisión: <strong>${luaEsc(cab.comision)}</strong></span><span><strong>${luaEsc(cab.nivel)}</strong></span></div>
-    <table><thead><tr><th style="width:4.5%">Nº de Orden</th><th>Nombre y Apellido</th><th style="width:8%">D.N.I. Nº</th>${Array.from({length:nMod},(_,i)=>`<th style="width:${(32/nMod).toFixed(1)}%">Módulo ${ADU_ROMANOS[i]}</th>`).join('')}<th style="width:7.5%">Asistencia</th><th style="width:10%">Estado<br><span style="font-weight:normal;font-size:9pt;line-height:1.1;display:block">(Aprobado/No Aprobado/En Proceso)</span></th><th style="width:11%">Observaciones</th></tr></thead><tbody>${filas}</tbody></table>
+    <table><thead><tr><th style="width:4.5%">Nº de Orden</th><th>Nombre y Apellido</th><th style="width:8%">D.N.I. Nº</th>${Array.from({length:nMod},(_,i)=>`<th style="width:${(30/nMod).toFixed(1)}%">Módulo ${ADU_ROMANOS[i]}</th>`).join('')}<th style="width:7.5%">Asistencia</th><th style="width:10%">Estado<br><span style="font-weight:normal;font-size:9pt;line-height:1.1;display:block">(Aprobado/No Aprobado/En Proceso)</span></th><th style="width:13%">Observaciones</th></tr></thead><tbody>${filas}</tbody></table>
     <div class="cc-esc">Escala de calificación: Aprobado – No Aprobado – En Proceso</div>
     <div class="cc-f"><div>Firma y Aclaración del Instructor</div><div>Firma y Aclaración del Coordinador Departamental de J. y A.</div></div>
   </div>`;
@@ -15454,7 +15454,7 @@ function aduImprimir(curso,materia,ctx){
     .cc-l{display:flex;gap:40px;flex-wrap:wrap;font-size:14pt;margin:2px 0}
     .cc table{margin-top:8px;table-layout:fixed;width:100%}
     .cc th{background:#f2f2f2;font-size:12pt!important;vertical-align:middle;text-transform:none!important;letter-spacing:0!important;color:#000!important;font-weight:bold;padding:3px 3px!important;white-space:normal!important}
-    .cc td{font-size:11pt!important;height:0.5cm;line-height:1.05;padding:0 3px!important;overflow:hidden}.cc td.nom{white-space:nowrap}.cc td.c{white-space:nowrap}.cc td.obs{white-space:normal}
+    .cc td{font-size:11pt!important;height:0.5cm;line-height:1.05;padding:0 3px!important;overflow:hidden}.cc td.nom{white-space:nowrap}.cc td.c{white-space:nowrap}.cc td.obs{white-space:nowrap}
     .cc-logo img{height:1.6cm;display:block;-webkit-print-color-adjust:exact;print-color-adjust:exact}.cc td.l{text-align:left!important}.cc td.c{text-align:center!important}
     .cc-esc{font-size:10pt;margin-top:6px}
     .cc-f{display:flex;justify-content:space-around;margin-top:34px;font-size:13pt;text-align:center;break-inside:avoid;page-break-inside:avoid}
