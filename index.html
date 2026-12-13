@@ -14763,7 +14763,7 @@ const LUA_DOC_BASE_CSS='body{font-family:Arial,Helvetica,sans-serif;color:#111;m
 let _luaDocActual=null;
 function luaDocStandalone(){
   const d=_luaDocActual; if(!d) return '';
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${luaEsc(d.titulo)}</title><style>${LUA_DOC_BASE_CSS}${d.opts.css||''}@page{size:A4 ${d.opts.orient||'portrait'};margin:${d.opts.orient?'10mm':'14mm'}}</style></head><body><div class="bar"><button onclick="window.print()">🖨️ Imprimir</button><span>Si no se abre el cuadro de impresión, usá Ctrl + P.</span></div>${d.html}<script>window.addEventListener('load',function(){setTimeout(function(){try{window.print()}catch(e){}},500)})<\/script></body></html>`;
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${luaEsc(d.titulo)}</title><style>${LUA_DOC_BASE_CSS}${d.opts.css||''}@page{size:A4 ${d.opts.orient||'portrait'};margin:${d.opts.margin||(d.opts.orient?'10mm':'14mm')}}</style></head><body><div class="bar"><button onclick="window.print()">🖨️ Imprimir</button><span>Si no se abre el cuadro de impresión, usá Ctrl + P.</span></div>${d.html}<script>window.addEventListener('load',function(){setTimeout(function(){try{window.print()}catch(e){}},500)})<\/script></body></html>`;
 }
 function luaAbrirParaImprimir(){
   const blob=new Blob([luaDocStandalone()],{type:'text/html;charset=utf-8'});
@@ -14793,7 +14793,7 @@ function luaImprimir(titulo,html,opts){
       .lua-doc td:first-child,.lua-doc th:first-child{text-align:left}
       ${opts.css||''}
       @media print{
-        ${opts.orient?`@page{size:A4 ${opts.orient};margin:10mm}`:'@page{size:A4;margin:14mm}'}
+        ${opts.orient?`@page{size:A4 ${opts.orient};margin:${opts.margin||'10mm'}}`:`@page{size:A4;margin:${opts.margin||'14mm'}}`}
         body *{visibility:hidden!important}
         #lua-print-area,#lua-print-area *{visibility:visible!important}
         #lua-print-area{position:absolute;left:0;top:0;width:100%;padding:0!important;box-shadow:none!important;border:none!important}
@@ -15356,10 +15356,10 @@ function aduEditorHTML(curso,materia,ctx){
   const y=luaAnio(), cab=aduCabecera(curso,materia,y), nMod=Math.min(8,Math.max(1,Number(cab.modulos)||4));
   const regs=aduRegistros(curso,materia,y);
   const al=aduAlumnosCurso(curso);
-  const optMod=v=>'<option value=""></option>'+ADU_MOD.map(([k,l])=>`<option value="${k}"${v===k?' selected':''} title="${l}">${k}</option>`).join('');
+  const optMod=v=>'<option value=""></option>'+ADU_MOD.map(([k,l])=>`<option value="${k}"${v===k?' selected':''}>${l}</option>`).join('');
   const filas=al.map((a,i)=>{ const r=regs.find(x=>x.alumnoId===a.id)||{}; const mods=r.modulos||[];
     return `<tr data-al="${a.id}"><td style="text-align:center">${i+1}</td><td style="white-space:nowrap">${luaEsc(aduNombreLista(a))}</td><td>${luaEsc(aduDni(a.dni))}</td>
-      ${Array.from({length:nMod},(_,k)=>`<td><select class="form-input adu-m" data-k="${k}" style="width:62px;padding:4px" onchange="aduSugerir(this)">${optMod(mods[k]||'')}</select></td>`).join('')}
+      ${Array.from({length:nMod},(_,k)=>`<td><select class="form-input adu-m" data-k="${k}" style="width:128px;padding:4px" onchange="aduSugerir(this)">${optMod(mods[k]||'')}</select></td>`).join('')}
       <td><input class="form-input adu-as" style="width:70px;padding:4px" value="${luaEsc(r.asistencia||'')}" placeholder="%"></td>
       <td><select class="form-input adu-e" style="width:130px;padding:4px">${luaOpts(['',...ADU_ESTADOS],r.estado||'')}</select></td>
       <td><input class="form-input adu-o" style="min-width:160px;padding:4px" value="${luaEsc(r.obs||'')}"></td></tr>`; }).join('');
@@ -15426,9 +15426,9 @@ function aduImprimir(curso,materia,ctx){
   // Capacitador/a: el docente que carga o el designado en esa materia y curso.
   let doc=ctx==='doc'?acDocenteActual():null;
   if(!doc){ const d=(DB.designaciones||[]).find(x=>x.curso&&acNorm(curso).includes(acNorm(x.curso))&&x.materia===materia&&x.estado==='activa'); doc=d&&DB.docentes.find(x=>x.id===d.docenteId); }
-  const nomDoc=doc?(doc.apellido&&doc.nombres?`${doc.apellido} ${doc.nombres}`:doc.nombre):'';
-  const etq=v=>({A:'A',NA:'NA',EP:'EP'}[v]||'');
-  const minFilas=Math.max(al.length,20);
+  const nomDoc=doc?(doc.apellido&&doc.nombres?`${doc.apellido}, ${doc.nombres}.`:doc.nombre):'';
+  const etq=v=>({A:'Aprobado',NA:'No Aprobado',EP:'En Proceso'}[v]||'');
+  const minFilas=Math.max(al.length,15);
   const filas=Array.from({length:minFilas},(_,i)=>{ const a=al[i]; const r=a?(regs.find(x=>x.alumnoId===a.id)||{}):{}; const m=r.modulos||[];
     return `<tr><td class="c">${a?i+1:''}</td><td class="l">${a?luaEsc(aduNombreLista(a)):''}</td><td class="c">${a?luaEsc(aduDni(a.dni)):''}</td>${Array.from({length:nMod},(_,k)=>`<td class="c">${etq(m[k])}</td>`).join('')}<td class="c">${luaEsc(r.asistencia||'')}</td><td class="c">${luaEsc(r.estado||'')}</td><td class="l">${luaEsc(r.obs||'')}</td></tr>`; }).join('');
   const html=`<div class="cc">
@@ -15436,19 +15436,22 @@ function aduImprimir(curso,materia,ctx){
     <div class="cc-l"><span>${luaEsc(cab.coordinacion)}</span><span>CUE: ${luaEsc(inst.cue||'')}</span></div>
     <div class="cc-l"><span>Capacitador/a Laboral: <strong>${luaEsc(nomDoc)}</strong></span></div>
     <div class="cc-l"><span>Denominación de la Capacitación: <strong>“${luaEsc(cab.denominacion||materia)}”</strong></span><span>Comisión: <strong>${luaEsc(cab.comision)}</strong></span><span><strong>${luaEsc(cab.nivel)}</strong></span></div>
-    <div class="cc-l"><span>Escala de calificación: Aprobado - No Aprobado – En Proceso</span></div>
-    <table><thead><tr><th style="width:5%">Nº de Orden</th><th>Nombre y Apellido</th><th style="width:10%">D.N.I. Nº</th>${Array.from({length:nMod},(_,i)=>`<th style="width:${Math.round(32/nMod)}%">Módulo ${ADU_ROMANOS[i]}</th>`).join('')}<th style="width:8%">Asistencia</th><th style="width:11%">Estado<br><span style="font-weight:normal;font-size:9px">(Aprobado/No Aprobado/En Proceso)</span></th><th style="width:14%">Observaciones</th></tr></thead><tbody>${filas}</tbody></table>
+    <table><thead><tr><th style="width:5%">Nº de Orden</th><th>Nombre y Apellido</th><th style="width:9%">D.N.I. Nº</th>${Array.from({length:nMod},(_,i)=>`<th style="width:${(36/nMod).toFixed(1)}%">Módulo ${ADU_ROMANOS[i]}</th>`).join('')}<th style="width:8%">Asistencia</th><th style="width:10%">Estado<br><span style="font-weight:normal;font-size:9pt;line-height:1.1;display:block">(Aprobado/No Aprobado/En Proceso)</span></th><th style="width:11%">Observaciones</th></tr></thead><tbody>${filas}</tbody></table>
+    <div class="cc-esc">Escala de calificación: Aprobado – No Aprobado – En Proceso</div>
     <div class="cc-f"><div>Firma y Aclaración del Instructor</div><div>Firma y Aclaración del Coordinador Departamental de J. y A.</div></div>
   </div>`;
-  const css=`.cc{font-family:Arial,Helvetica,sans-serif;color:#000}
-    .cc-t{text-align:center;font-weight:bold;font-size:16px;margin:0 0 8px}
-    .cc-l{display:flex;gap:40px;flex-wrap:wrap;font-size:12px;margin:3px 0}
+  // Tipografía del formato oficial: Calibri (cuerpo). Carlito es la equivalente métrica libre.
+  const css=`.cc,.cc *{font-family:Calibri,Carlito,'Segoe UI',Arial,sans-serif!important;color:#000}
+    .cc-t{text-align:center;font-weight:bold;font-size:26pt;line-height:1.1;margin:0 0 6px}
+    .cc-l{display:flex;gap:40px;flex-wrap:wrap;font-size:14pt;margin:2px 0}
     .cc table{margin-top:8px;table-layout:fixed;width:100%}
-    .cc th{background:#f2f2f2;font-size:10.5px!important;vertical-align:middle;text-transform:none!important;letter-spacing:0!important;color:#000!important;font-weight:bold;padding:4px 3px!important;white-space:normal!important}
-    .cc td{font-size:11px!important;height:20px;padding:2px 4px!important;overflow:hidden}.cc td.l{text-align:left!important}.cc td.c{text-align:center!important}
-    .cc-f{display:flex;justify-content:space-around;margin-top:46px;font-size:11px;text-align:center}
-    .cc-f div{border-top:1px dotted #000;padding-top:4px;min-width:300px}`;
-  luaImprimir(`Cuadro de Calificación ${y} — ${curso} — ${materia}`,html,{css,orient:'landscape'});
+    .cc th{background:#f2f2f2;font-size:12pt!important;vertical-align:middle;text-transform:none!important;letter-spacing:0!important;color:#000!important;font-weight:bold;padding:3px 3px!important;white-space:normal!important}
+    .cc td{font-size:11pt!important;height:18px;padding:1px 4px!important;overflow:hidden}.cc td.l{text-align:left!important}.cc td.c{text-align:center!important}
+    .cc-esc{font-size:10pt;margin-top:6px}
+    .cc-f{display:flex;justify-content:space-around;margin-top:34px;font-size:13pt;text-align:center;break-inside:avoid;page-break-inside:avoid}
+    .cc-f div{border-top:1px dotted #000;padding-top:4px;min-width:340px}
+    @media print{body{padding:0!important}.bar{display:none!important}}`;
+  luaImprimir(`Cuadro de Calificación ${y} — ${curso} — ${materia}`,html,{css,orient:'landscape',margin:'1.27cm 1.27cm 0.5cm 1.27cm'});
 }
 
 function luaBoletines(){

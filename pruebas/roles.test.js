@@ -140,7 +140,7 @@ E("aduGrabar('A - 1°UP8 - Noche','Operador Informático Básico','lua',true)");
 ok(E("DB.calificacionesAdultos.find(r=>r.alumnoId===301).estado")==='Aprobado'&&E("DB.calificacionesAdultos.find(r=>r.alumnoId===301).asistencia")==='90%','guarda el cuadro');
 const doc=(w.document.querySelector('.lua-doc')||w.document.body).innerHTML;
 ok(doc.includes('Cuadro de Calificación')&&doc.includes('Coordinación Departamental de Educación de Jóvenes y Adultos')&&doc.includes('Comisión: <strong>UP Nº 8')&&doc.includes('Nivel II')&&doc.includes('Firma y Aclaración del Coordinador Departamental de J. y A.'),'documento con el formato de la Coordinación de J. y A.');
-ok((doc.match(/<tr>/g)||[]).length>=21,'el cuadro impreso tiene al menos 20 renglones');
+ok((doc.match(/<tr>/g)||[]).length>=16,'el cuadro impreso tiene al menos 15 renglones (entra en una hoja con las firmas)');
 E("document.querySelector('.main-content').innerHTML=aduEditorHTML('A - 1°UP8 - Noche','Operador Informático Básico','lua')");
 w.confirm=()=>true; E("aduModulos('A - 1°UP8 - Noche','Operador Informático Básico','lua',1)");
 E("document.querySelector('.main-content').innerHTML=aduEditorHTML('A - 1°UP8 - Noche','Operador Informático Básico','lua')");
