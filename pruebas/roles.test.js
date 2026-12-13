@@ -171,6 +171,7 @@ ok(E("DB.cursos.some(c=>c.nombre==='2°B - Mañana'&&!c.adultos)"),'el curso com
 ok(E("luaMateriasAdultos('CL - Operador Informático Básico - UP Nº 8 - Noche')[0]")==='Operador Informático Básico','la carga de notas ofrece la denominación de la capacitación');
 E("(function(){const a=DB.alumnos.find(x=>x.estado==='activo'); a.curso='CL - Operador Informático Básico - UP Nº 8 - Noche'; const m=luaMovActual(a); if(m){m.curso=a.curso;} luaAplicarMotivo(a,'Egreso');})()");
 ok(E("aduAlumnosCurso('CL - Operador Informático Básico - UP Nº 8 - Noche').length")>=1,'el cuadro incluye alumnos que ya finalizaron el cursado');
+ok(E("[aduPct('0'),aduPct('95'),aduPct('77 %'),aduPct(''),aduPct('33%')].join('|')")==='0%|95%|77%||33%','la asistencia lleva el signo %');
 luaF={};
 E("luaF={bnC:'A - 1°UP8 - Noche'}");
 ok(E("luaBolNotas()").includes('curso de adultos'),'Boletines › carga de notas usa el cuadro de adultos');

@@ -15331,6 +15331,8 @@ function aduAlumnosCurso(curso){
     return a.estado==='activo'&&m&&m.estado==='Cursando' || !!m&&m.estado==='En transición'&&m.motivo!=='Pase a otra jurisdicción';
   }).sort((a,b)=>aduNombreLista(a).localeCompare(aduNombreLista(b),'es'));
 }
+// Asistencia siempre con el signo %: «0» → «0%», «95,5» → «95,5%».
+function aduPct(v){ v=String(v==null?'':v).trim().replace(/\s*%$/,''); return v===''?'':(/^\d+([.,]\d+)?$/.test(v)?v+'%':v); }
 function aduRegistros(curso,materia,anio){
   aduEnsure();
   return DB.calificacionesAdultos.filter(r=>r.curso===curso&&r.materia===materia&&Number(r.anio)===Number(anio));
@@ -15360,7 +15362,7 @@ function aduEditorHTML(curso,materia,ctx){
   const filas=al.map((a,i)=>{ const r=regs.find(x=>x.alumnoId===a.id)||{}; const mods=r.modulos||[];
     return `<tr data-al="${a.id}"><td style="text-align:center">${i+1}</td><td style="white-space:nowrap">${luaEsc(aduNombreLista(a))}</td><td>${luaEsc(aduDni(a.dni))}</td>
       ${Array.from({length:nMod},(_,k)=>`<td><select class="form-input adu-m" data-k="${k}" style="width:128px;padding:4px" onchange="aduSugerir(this)">${optMod(mods[k]||'')}</select></td>`).join('')}
-      <td><input class="form-input adu-as" style="width:70px;padding:4px" value="${luaEsc(r.asistencia||'')}" placeholder="%"></td>
+      <td><input class="form-input adu-as" style="width:70px;padding:4px" value="${luaEsc(aduPct(r.asistencia))}" placeholder="0%" onblur="this.value=aduPct(this.value)"></td>
       <td><select class="form-input adu-e" style="width:130px;padding:4px">${luaOpts(['',...ADU_ESTADOS],r.estado||'')}</select></td>
       <td><input class="form-input adu-o" style="min-width:160px;padding:4px" value="${luaEsc(r.obs||'')}"></td></tr>`; }).join('');
   const k=`'${luaEsc(curso).replace(/'/g,"\\'")}','${luaEsc(materia).replace(/'/g,"\\'")}','${ctx}'`;
@@ -15407,7 +15409,7 @@ function aduGrabar(curso,materia,ctx,imprimir,silencioso){
   document.querySelectorAll('tr[data-al]').forEach(tr=>{
     const id=Number(tr.dataset.al);
     const mods=[...tr.querySelectorAll('.adu-m')].map(s=>s.value);
-    const asis=tr.querySelector('.adu-as').value.trim(), est=tr.querySelector('.adu-e').value, obs=tr.querySelector('.adu-o').value.trim();
+    const asis=aduPct(tr.querySelector('.adu-as').value), est=tr.querySelector('.adu-e').value, obs=tr.querySelector('.adu-o').value.trim();
     let r=DB.calificacionesAdultos.find(x=>x.alumnoId===id&&x.curso===curso&&x.materia===materia&&Number(x.anio)===y);
     if(!r){ r={id:luaId(),alumnoId:id,curso,materia,anio:y}; DB.calificacionesAdultos.push(r); }
     Object.assign(r,{modulos:mods,asistencia:asis,estado:est,obs,cabecera:cab}); if(docId) r.docenteId=docId;
@@ -15433,7 +15435,7 @@ function aduImprimir(curso,materia,ctx){
   const etq=v=>({A:'Aprobado',NA:'No Aprobado',EP:'En Proceso'}[v]||'');
   const minFilas=Math.max(al.length,15);
   const filas=Array.from({length:minFilas},(_,i)=>{ const a=al[i]; const r=a?(regs.find(x=>x.alumnoId===a.id)||{}):{}; const m=r.modulos||[];
-    return `<tr><td class="c"><strong>${a?i+1:''}</strong></td><td class="l nom"${a&&aduNombreLista(a).length>30?` style="font-size:${aduNombreLista(a).length>36?'8.5':'9.5'}pt!important"`:''}>${a?luaEsc(aduNombreLista(a)):''}</td><td class="l">${a?luaEsc(aduDni(a.dni)):''}</td>${Array.from({length:nMod},(_,k)=>`<td class="c">${etq(m[k])}</td>`).join('')}<td class="c"><em>${luaEsc(r.asistencia||'')}</em></td><td class="c">${luaEsc(r.estado||'')}</td><td class="c obs"${String(r.obs||'').length>20?' style="font-size:9.5pt!important"':''}>${/egres/i.test(r.obs||'')?`<strong>${luaEsc(r.obs)}</strong>`:luaEsc(r.obs||'')}</td></tr>`; }).join('');
+    return `<tr><td class="c"><strong>${a?i+1:''}</strong></td><td class="l nom"${a&&aduNombreLista(a).length>30?` style="font-size:${aduNombreLista(a).length>36?'8.5':'9.5'}pt!important"`:''}>${a?luaEsc(aduNombreLista(a)):''}</td><td class="l">${a?luaEsc(aduDni(a.dni)):''}</td>${Array.from({length:nMod},(_,k)=>`<td class="c">${etq(m[k])}</td>`).join('')}<td class="c"><em>${luaEsc(aduPct(r.asistencia))}</em></td><td class="c">${luaEsc(r.estado||'')}</td><td class="c obs"${String(r.obs||'').length>20?' style="font-size:9.5pt!important"':''}>${/egres/i.test(r.obs||'')?`<strong>${luaEsc(r.obs)}</strong>`:luaEsc(r.obs||'')}</td></tr>`; }).join('');
   const html=`<div class="cc">
     <div class="cc-h"><div class="cc-logo"><img src="${LOGO_CGE_ER}" alt="Consejo General de Educación - Gobierno de Entre Ríos"></div><div class="cc-t">Cuadro de Calificación ${y}</div><div></div></div>
     <div class="cc-l"><span>${luaEsc(cab.coordinacion)}</span><span>CUE: ${luaEsc(inst.cue||'')}</span></div>
