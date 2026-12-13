@@ -15287,6 +15287,17 @@ function luaCorrEliminar(){
 
 // ── 9. BOLETINES ────────────────────────────────────────────────────
 function luaCerrada(curso,periodo,anio){ return DB.cierreNotas.some(c=>c.curso===curso&&c.periodo===periodo&&c.anio===anio&&c.cerrada); }
+// Materias de un curso de adultos: en Capacitación laboral / Formación
+// profesional es la propia denominación; además las de designaciones,
+// plazas y cuadros ya cargados para ese curso.
+function luaMateriasAdultos(curso){
+  const c=(DB.cursos||[]).find(x=>x.nombre===curso)||{}, s=new Set();
+  if(c.denominacion) s.add(c.denominacion);
+  (DB.designaciones||[]).forEach(d=>{ if(d.curso===curso&&d.materia) s.add(d.materia); });
+  (DB.plazas||[]).forEach(p=>{ if(p.curso===curso&&p.materia) s.add(p.materia); });
+  (DB.calificacionesAdultos||[]).forEach(r=>{ if(r.curso===curso&&r.materia) s.add(r.materia); });
+  return s.size?[...s]:luaMateriasCurso();
+}
 function luaMateriasCurso(){
   const s=new Set(DB.notas.map(n=>n.materia)); ['Matemática','Lengua','Historia','Geografía','Biología','Física','Química','Inglés','Educación Física'].forEach(m=>s.add(m));
   DB.configBoletin[0].extras.forEach(e=>s.add(e.materia)); return [...s].sort();
@@ -15309,6 +15320,17 @@ function esCursoAdultos(nombre){
   return !!(inst&&inst.tipo==='Adultos');
 }
 function aduEnsure(){ if(!Array.isArray(DB.calificacionesAdultos)) DB.calificacionesAdultos=[]; }
+// Alumnos del cuadro: los que cursan y también los que ya terminaron el
+// cursado en este curso (egreso, abandono, libre…), para poder cargar las
+// notas finales después de la Finalización de cursado. No los que se
+// fueron con pase.
+function aduAlumnosCurso(curso){
+  return DB.alumnos.filter(a=>{
+    if(a.curso!==curso||a.estado==='trasladado') return false;
+    const m=luaMovActual(a);
+    return a.estado==='activo'&&m&&m.estado==='Cursando' || !!m&&m.estado==='En transición'&&m.motivo!=='Pase a otra jurisdicción';
+  }).sort((a,b)=>aduNombreLista(a).localeCompare(aduNombreLista(b),'es'));
+}
 function aduRegistros(curso,materia,anio){
   aduEnsure();
   return DB.calificacionesAdultos.filter(r=>r.curso===curso&&r.materia===materia&&Number(r.anio)===Number(anio));
@@ -15333,7 +15355,7 @@ function aduEstadoSugerido(mods){
 function aduEditorHTML(curso,materia,ctx){
   const y=luaAnio(), cab=aduCabecera(curso,materia,y), nMod=Math.min(8,Math.max(1,Number(cab.modulos)||4));
   const regs=aduRegistros(curso,materia,y);
-  const al=DB.alumnos.filter(a=>a.curso===curso&&luaCursando(a)).sort((a,b)=>aduNombreLista(a).localeCompare(aduNombreLista(b),'es'));
+  const al=aduAlumnosCurso(curso);
   const optMod=v=>'<option value=""></option>'+ADU_MOD.map(([k,l])=>`<option value="${k}"${v===k?' selected':''} title="${l}">${k}</option>`).join('');
   const filas=al.map((a,i)=>{ const r=regs.find(x=>x.alumnoId===a.id)||{}; const mods=r.modulos||[];
     return `<tr data-al="${a.id}"><td style="text-align:center">${i+1}</td><td style="white-space:nowrap">${luaEsc(aduNombreLista(a))}</td><td>${luaEsc(aduDni(a.dni))}</td>
@@ -15400,7 +15422,7 @@ function aduGrabar(curso,materia,ctx,imprimir,silencioso){
 function aduImprimir(curso,materia,ctx){
   const y=luaAnio(), cab=aduCabecera(curso,materia,y), nMod=Math.min(8,Math.max(1,Number(cab.modulos)||4));
   const regs=aduRegistros(curso,materia,y), inst=instActual()||{};
-  const al=DB.alumnos.filter(a=>a.curso===curso&&luaCursando(a)).sort((a,b)=>aduNombreLista(a).localeCompare(aduNombreLista(b),'es'));
+  const al=aduAlumnosCurso(curso);
   // Capacitador/a: el docente que carga o el designado en esa materia y curso.
   let doc=ctx==='doc'?acDocenteActual():null;
   if(!doc){ const d=(DB.designaciones||[]).find(x=>x.curso&&acNorm(curso).includes(acNorm(x.curso))&&x.materia===materia&&x.estado==='activa'); doc=d&&DB.docentes.find(x=>x.id===d.docenteId); }
@@ -15437,10 +15459,12 @@ function luaBoletines(){
 function luaBolNotas(){
   const c=luaF.bnC||'', m=luaF.bnM||'', p=luaF.bnP||'', y=luaAnio();
   if(c&&esCursoAdultos(c)){
+    const lista=luaMateriasAdultos(c);
+    let mm=lista.includes(m)?m:''; if(!mm&&lista.length===1){ mm=lista[0]; luaF.bnM=mm; }
     return luaCard('Carga de notas — curso de adultos',`<div class="form-grid-2">
-      ${formGroup('División',luaSel('lua-bn-c',luaCursoOpts(c),c,"luaSet('bnC',this.value)"),true)}
-      ${formGroup('Capacitación / asignatura',luaSel('lua-bn-m',luaOpts(luaMateriasCurso(),m,'Seleccione'),m,"luaSet('bnM',this.value)"),true)}</div>`)
-      +(m?aduEditorHTML(c,m,'lua'):'');
+      ${formGroup('División',luaSel('lua-bn-c',luaCursoOpts(c),c,"luaF.bnM='';luaSet('bnC',this.value)"),true)}
+      ${formGroup('Capacitación / asignatura',luaSel('lua-bn-m',luaOpts(lista,mm,'Seleccione'),mm,"luaSet('bnM',this.value)"),true)}</div>`)
+      +(mm?aduEditorHTML(c,mm,'lua'):'');
   }
   let html=luaCard('Carga de notas finales',`<div class="form-grid-2">
     ${formGroup('División',luaSel('lua-bn-c',luaCursoOpts(c),c,"luaSet('bnC',this.value)"),true)}
