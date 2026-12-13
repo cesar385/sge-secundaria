@@ -282,6 +282,8 @@
   /* ── Menú de acciones compacto (⋯) en listados ── */
   .acc-fila{display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:nowrap}
   .acc-menu{position:relative}
+  /* Texto seleccionado bien visible también sobre fondos oscuros */
+  ::selection{background:#fde047;color:#0f172a}
   .acc-menu>summary{list-style:none;cursor:pointer;border:1px solid #cbd5e1;background:#fff;border-radius:8px;padding:5px 10px;font-weight:800;color:#334155;font-size:13px;line-height:1;user-select:none}
   .acc-menu>summary::-webkit-details-marker{display:none}
   .acc-menu[open]>summary{background:#f1f5f9}
