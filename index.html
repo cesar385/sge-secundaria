@@ -337,9 +337,9 @@
   .sb-pie button:hover{background:rgba(255,255,255,.16);color:#fff}
   @media (max-width: 640px){ .sb-pie{display:none} }
   /* Pie de página de todo el sistema */
-  .main-col{flex:1;display:flex;flex-direction:column;min-width:0}
+  .main-col{flex:1;display:flex;flex-direction:column;min-width:0;min-height:calc(100vh - 56px)}
   .main-col>.main-content{flex:1}
-  .sge-footer{border-top:1px solid #e2e8f0;background:#fff;color:#64748b;font-size:12px;padding:12px 28px;display:flex;justify-content:space-between;align-items:center;gap:8px 18px;flex-wrap:wrap}
+  .sge-footer{position:sticky;bottom:0;z-index:30;box-shadow:0 -2px 8px rgba(15,23,42,.05);border-top:1px solid #e2e8f0;background:#fff;color:#64748b;font-size:12px;padding:12px 28px;display:flex;justify-content:space-between;align-items:center;gap:8px 18px;flex-wrap:wrap}
   .sge-footer a{color:#475569;text-decoration:none;font-weight:600}
   .sge-footer a:hover{color:#1a3a5c;text-decoration:underline}
   .sge-footer .marca{font-weight:800;color:#1a3a5c}
