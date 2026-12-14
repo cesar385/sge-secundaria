@@ -8180,6 +8180,121 @@ const LEGAJO_TABS = [
   {id:'obs',       icon:'📝', label:'Observaciones'},
 ];
 
+// ── ALUMNOS: edición / eliminación (gestión) y solicitudes de cambio ───────
+// Administrador, Director/a y Secretario/a editan y eliminan alumnos.
+// Familias y preceptores/as no modifican: envían una solicitud de cambio que
+// la gestión aprueba (se aplica) o rechaza.
+function puedeGestionarAlumnos(){ return !!currentUser&&['admin','director','secretario'].includes(currentUser.rol); }
+const SOL_CAMPOS=[
+  ['apellido','Apellido'],['nombres','Nombres'],['dni','DNI'],['cuil','CUIL'],['fechaNac','Fecha de nacimiento','date'],
+  ['lugarNac','Lugar de nacimiento'],['nacionalidad','Nacionalidad'],['domicilio','Domicilio'],['telefono','Teléfono'],['email','Email','email'],
+  ['padre','Padre'],['madre','Madre'],['tutor','Tutor/a'],['telTutor','Tel. tutor/a'],['emailTutor','Email tutor/a','email'],
+  ['obraSocial','Obra social'],['grupoSang','Grupo sanguíneo'],['alergias','Alergias'],['medicamentos','Medicamentos'],
+];
+function solLista(){ if(!DB.solicitudesCambio) DB.solicitudesCambio=[]; return DB.solicitudesCambio; }
+function solPendientes(){ return solLista().filter(x=>x.estado==='pendiente'); }
+function solValorActual(al,k){ if(k==='apellido'||k==='nombres'){ const an=luaApeNom(al); return k==='apellido'?(al.apellido||an.ape):(al.nombres||an.nom); } return al[k]==null?'':String(al[k]); }
+function solicitarCambioAlumno(alumnoId){
+  const al=DB.alumnos.find(a=>a.id===alumnoId); if(!al) return;
+  const esc=t=>String(t==null?'':t).replace(/"/g,'&quot;');
+  showModal(`Solicitar cambio de datos — ${luaEsc(al.nombre)}`,`
+    <div class="alert-info" style="margin-bottom:12px;font-size:12.5px">Modificá solo los datos que hay que corregir. La solicitud la revisa la dirección / secretaría del establecimiento, que la aprueba o la rechaza.</div>
+    <div class="form-grid-2">${SOL_CAMPOS.map(([k,l,t])=>formGroup(l,`<input class="form-input sol-campo" data-k="${k}" type="${t||'text'}" value="${esc(solValorActual(al,k))}" data-orig="${esc(solValorActual(al,k))}">`)).join('')}</div>
+    ${formGroup('Motivo / aclaración',`<textarea class="form-input" id="sol-motivo" rows="2" placeholder="Ej.: cambio de domicilio, error en el DNI…"></textarea>`,true)}
+    <div class="form-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="solEnviar(${alumnoId})">📨 Enviar solicitud</button></div>`);
+}
+function solEnviar(alumnoId){
+  const al=DB.alumnos.find(a=>a.id===alumnoId); if(!al) return;
+  const cambios=[...document.querySelectorAll('.sol-campo')].filter(i=>String(i.value).trim()!==String(i.dataset.orig).trim())
+    .map(i=>{ const c=SOL_CAMPOS.find(x=>x[0]===i.dataset.k); return {campo:i.dataset.k,label:c?c[1]:i.dataset.k,actual:i.dataset.orig,nuevo:String(i.value).trim()}; });
+  const motivo=(document.getElementById('sol-motivo')||{}).value||'';
+  if(!cambios.length){ showToast('No modificaste ningún dato.','#991b1b'); return; }
+  if(!motivo.trim()){ showToast('Indicá el motivo de la solicitud.','#991b1b'); return; }
+  solLista().push({id:uid(),alumnoId,alumnoNombre:al.nombre,curso:al.curso,fecha:new Date().toISOString(),estado:'pendiente',
+    solicitante:{id:currentUser.id,nombre:currentUser.nombre,rol:currentUser.rol},cambios,motivo:motivo.trim()});
+  guardarEstado(); closeModal(); showToast('✅ Solicitud enviada. Te avisamos cuando se resuelva.'); navigate(currentSection);
+}
+const SOL_ROL={padre:'Familia',preceptor:'Preceptor/a',alumno:'Alumno/a'};
+function solEstadoBadge(e){ return e==='aprobada'?'<span class="badge badge-green">Aprobada</span>':e==='rechazada'?'<span class="badge badge-red">Rechazada</span>':'<span class="badge badge-yellow">Pendiente</span>'; }
+function solCambiosHTML(x){ return `<div style="font-size:12px;line-height:1.5">${x.cambios.map(c=>`<div><strong>${luaEsc(c.label)}:</strong> <span style="color:#94a3b8;text-decoration:line-through">${luaEsc(c.actual||'—')}</span> → <span style="color:#166534;font-weight:700">${luaEsc(c.nuevo||'—')}</span></div>`).join('')}${x.motivo?`<div style="color:#64748b;margin-top:2px">Motivo: ${luaEsc(x.motivo)}</div>`:''}${x.respuesta?`<div style="color:#475569;margin-top:2px">Respuesta: ${luaEsc(x.respuesta)}</div>`:''}</div>`; }
+// Lista de solicitudes hechas por el usuario actual (familia / preceptor).
+function solMisSolicitudesHTML(filtroAlumnoId){
+  const mis=solLista().filter(x=>x.solicitante&&x.solicitante.id===currentUser.id&&(!filtroAlumnoId||x.alumnoId===filtroAlumnoId)).sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha)));
+  if(!mis.length) return '';
+  return `<div style="background:#fff;border-radius:12px;padding:16px 18px;box-shadow:0 1px 4px rgba(0,0,0,.06);margin-top:14px">
+    <div style="font-weight:800;color:#334155;margin-bottom:8px">📨 Mis solicitudes de cambio</div>
+    <div style="overflow-x:auto"><table><thead><tr><th>Fecha</th><th>Alumno/a</th><th>Cambios</th><th>Estado</th></tr></thead><tbody>
+    ${mis.map(x=>`<tr><td style="white-space:nowrap">${fmtDate(String(x.fecha).slice(0,10))}</td><td>${luaEsc(x.alumnoNombre||'')}</td><td>${solCambiosHTML(x)}</td><td>${solEstadoBadge(x.estado)}</td></tr>`).join('')}
+    </tbody></table></div></div>`;
+}
+// Bandeja de la gestión (pestaña «Solicitudes de cambio» en Alumnos).
+function solBandejaHTML(){
+  const l=solLista().slice().sort((a,b)=>(a.estado==='pendiente'?0:1)-(b.estado==='pendiente'?0:1)||String(b.fecha).localeCompare(String(a.fecha)));
+  if(!l.length) return '<div class="empty-msg">No hay solicitudes de cambio.</div>';
+  return `<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Alumno/a</th><th>Solicitó</th><th>Cambios pedidos</th><th>Estado</th><th></th></tr></thead><tbody>
+    ${l.map(x=>`<tr><td style="white-space:nowrap">${fmtDate(String(x.fecha).slice(0,10))}</td>
+      <td><div style="font-weight:700">${luaEsc(x.alumnoNombre||'')}</div><div style="font-size:11px;color:#64748b">${luaEsc(x.curso||'')}</div></td>
+      <td><div>${luaEsc(x.solicitante&&x.solicitante.nombre||'—')}</div><div style="font-size:11px;color:#64748b">${SOL_ROL[x.solicitante&&x.solicitante.rol]||''}</div></td>
+      <td>${solCambiosHTML(x)}</td><td>${solEstadoBadge(x.estado)}${x.resueltoPor?`<div style="font-size:10.5px;color:#94a3b8">${luaEsc(x.resueltoPor)}</div>`:''}</td>
+      <td style="white-space:nowrap">${x.estado==='pendiente'?`<button class="btn btn-success btn-sm" onclick="solResolver(${x.id},true)">✅ Aprobar</button> <button class="btn btn-danger btn-sm" onclick="solResolver(${x.id},false)">✖ Rechazar</button>`:''}</td></tr>`).join('')}
+    </tbody></table></div>`;
+}
+function solResolver(id,aprobar){
+  if(!puedeGestionarAlumnos()) return;
+  const x=solLista().find(y=>y.id===id); if(!x||x.estado!=='pendiente') return;
+  showModal(aprobar?'Aprobar solicitud de cambio':'Rechazar solicitud de cambio',`
+    <div style="margin-bottom:10px">${solCambiosHTML(x)}</div>
+    ${formGroup(aprobar?'Comentario (opcional)':'Motivo del rechazo',`<textarea class="form-input" id="sol-resp" rows="2"></textarea>`,!aprobar)}
+    <div class="form-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
+    <button class="btn ${aprobar?'btn-success':'btn-danger'}" onclick="solResolverOk(${id},${aprobar})">${aprobar?'Aprobar y aplicar cambios':'Rechazar'}</button></div>`);
+}
+function solResolverOk(id,aprobar){
+  const x=solLista().find(y=>y.id===id); if(!x) return;
+  const resp=((document.getElementById('sol-resp')||{}).value||'').trim();
+  if(!aprobar&&!resp){ showToast('Indicá el motivo del rechazo.','#991b1b'); return; }
+  if(aprobar){
+    const al=DB.alumnos.find(a=>a.id===x.alumnoId);
+    if(!al){ showToast('El alumno ya no existe.','#991b1b'); return; }
+    x.cambios.forEach(c=>{ al[c.campo]=c.nuevo; });
+    if(x.cambios.some(c=>c.campo==='apellido'||c.campo==='nombres')){ const an=luaApeNom(al); al.nombre=`${al.apellido||an.ape}, ${al.nombres||an.nom}`; }
+  }
+  Object.assign(x,{estado:aprobar?'aprobada':'rechazada',respuesta:resp,resueltoPor:currentUser.nombre,fechaResolucion:new Date().toISOString()});
+  guardarEstado(); closeModal(); showToast(aprobar?'✅ Cambios aplicados al legajo':'Solicitud rechazada'); _aluF.tab='solicitudes'; navigate('alumnos');
+}
+function eliminarAlumno(id){
+  if(!puedeGestionarAlumnos()) return;
+  const al=DB.alumnos.find(a=>a.id===id); if(!al) return;
+  showModal('Eliminar alumno/a',`<div style="font-size:14px;color:#334155;margin-bottom:10px">¿Eliminar definitivamente a <strong>${luaEsc(al.nombre)}</strong> (DNI ${luaEsc(al.dni||'—')})?</div>
+    <div class="alert-warning" style="margin-bottom:12px">Se borran también sus asistencias, notas, movimientos y calificaciones en este establecimiento. <strong>No se puede deshacer.</strong> Si el alumno/a solo dejó de asistir, usá «Dar de baja».</div>
+    ${formGroup('Para confirmar, escribí ELIMINAR',`<input class="form-input" id="elim-conf" autocomplete="off">`,true)}
+    <div class="form-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-danger" onclick="confirmarEliminarAlumno(${id})">🗑️ Eliminar</button></div>`);
+}
+function confirmarEliminarAlumno(id){
+  if(!puedeGestionarAlumnos()) return;
+  if(String((document.getElementById('elim-conf')||{}).value||'').trim().toUpperCase()!=='ELIMINAR'){ showToast('Escribí ELIMINAR para confirmar.','#991b1b'); return; }
+  const al=DB.alumnos.find(a=>a.id===id); if(!al) return;
+  DB.alumnos=DB.alumnos.filter(a=>a.id!==id);
+  ['asistencias','asistenciasMateria','notas','movimientosAlumnos','calificacionesAdultos','justificaciones','materiasAdeudadas','serviciosAlumno','solicitudesCambio']
+    .forEach(k=>{ if(Array.isArray(DB[k])) DB[k]=DB[k].filter(r=>r.alumnoId!==id); });
+  (DB.preinscripciones||[]).forEach(p=>{ if(p.alumnoId===id) delete p.alumnoId; });
+  (USUARIOS||[]).forEach(u=>{ if(Array.isArray(u.hijoIds)) u.hijoIds=u.hijoIds.filter(h=>h!==id); });
+  (DB.auditoriaAlumnos=DB.auditoriaAlumnos||[]).push({fecha:new Date().toISOString(),accion:'ELIMINACIÓN',alumno:al.nombre,dni:al.dni,usuario:currentUser.nombre});
+  guardarEstado(); closeModal(); showToast('Alumno/a eliminado/a'); navigate('alumnos');
+}
+// Preceptor/a: alumnos de sus cursos, para ver datos y pedir correcciones.
+function renderPrecMisAlumnos(prec){
+  const al=DB.alumnos.filter(a=>(prec.cursos||[]).includes(a.curso)&&a.estado==='activo').sort((x,y)=>String(x.nombre).localeCompare(String(y.nombre),'es'));
+  const cols=[
+    {key:'nombre',label:'Alumno/a',render:r=>`<div class="persona-celda"><div class="nom">${luaEsc(r.nombre)}</div><div class="sub">DNI ${luaEsc(r.dni||'—')}</div></div>`},
+    {key:'curso',label:'Curso'},
+    {key:'tutor',label:'Tutor/a',render:r=>luaEsc(r.tutor||r.madre||r.padre||'—')},
+    {key:'tel',label:'Teléfono',render:r=>luaEsc(r.telTutor||r.telefono||'—')},
+    {key:'acc',label:'',render:r=>`<button class="btn btn-ghost btn-sm" onclick="solicitarCambioAlumno(${r.id})">✏️ Solicitar cambio</button>`},
+  ];
+  return sectionHeader('Mis alumnos/as')+`<div class="alert-info" style="margin-bottom:12px;font-size:12.5px">Si encontrás un dato incorrecto, pedí la corrección con «Solicitar cambio»: la dirección o secretaría la revisa y la aplica.</div>
+    <div class="table-wrap tabla-compacta">${tableHTML(cols,al,'No hay alumnos en tus cursos')}</div>${solMisSolicitudesHTML()}`;
+}
+
 // Lista de alumnos con pestañas por estado, filtro por curso, buscador y
 // paginación (para que no crezca indefinidamente hacia abajo).
 const ALU_POR_PAGINA=10;
@@ -8208,10 +8323,12 @@ function _tablaAlumnosHTML(){
     {key:'estado', label:'Estado', render:r=>badge(r.estado)},
     {key:'docs',   label:'Docs.', render:r=>{ const ok=_aluDocs(r); const color=ok===4?'#166534':ok>=2?'#854d0e':'#991b1b';
       return `<span style="font-weight:700;color:${color}" title="DNI, partida, vacunas y foto">${ok}/4</span>`; }},
-    {key:'acc', label:'', render:r=>`<div class="acc-fila">
-        <button class="btn btn-primary btn-sm" onclick="abrirLegajo(${r.id})">📋 Legajo</button>
-        ${r.estado==='activo'?menuAcciones([{label:'🚫 Dar de baja', peligro:true, onclick:`bajaAlumno(${r.id})`}]):''}
-      </div>`},
+    {key:'acc', label:'', render:r=>{ const g=puedeGestionarAlumnos(), items=[];
+        if(g) items.push({label:'✏️ Editar datos', onclick:`abrirLegajo(${r.id},'personal')`});
+        else items.push({label:'✏️ Solicitar cambio', onclick:`solicitarCambioAlumno(${r.id})`});
+        if(r.estado==='activo') items.push({label:'🚫 Dar de baja', peligro:true, onclick:`bajaAlumno(${r.id})`});
+        if(g) items.push({label:'🗑️ Eliminar', peligro:true, onclick:`eliminarAlumno(${r.id})`});
+        return `<div class="acc-fila"><button class="btn btn-primary btn-sm" onclick="abrirLegajo(${r.id})">📋 Legajo</button>${menuAcciones(items)}</div>`; }},
   ];
   const btn=(lbl,pg,dis)=>`<button class="btn btn-ghost btn-sm" ${dis?'disabled':''} onclick="aluIrPagina(${pg})">${lbl}</button>`;
   const pager=paginas>1?`<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px">
@@ -8228,6 +8345,7 @@ function renderAlumnos(buscar){
   const conteo={activo:A.filter(a=>a.estado==='activo').length, egresado:A.filter(a=>a.estado==='egresado').length,
     otros:A.filter(a=>a.estado!=='activo'&&a.estado!=='egresado').length, sindocs:A.filter(a=>a.estado==='activo'&&_aluDocs(a)<4).length, todos:A.length};
   const nombres={todos:'Todos',activo:'Activos',egresado:'Egresados',otros:'Bajas / inactivos',sindocs:'Docs. incompletos'};
+  if(puedeGestionarAlumnos()){ nombres.solicitudes='📨 Solicitudes de cambio'; conteo.solicitudes=solPendientes().length; }
   const tabsHTML=Object.keys(nombres).map(t=>`<button class="tab-btn${_aluF.tab===t?' active':''}" onclick="aluTab('${t}')">${nombres[t]}<span class="cnt">${conteo[t]}</span></button>`).join('');
   const cursos=[...new Set(A.map(a=>a.curso).filter(Boolean))].sort((x,y)=>x.localeCompare(y,'es'));
   const esc=t=>String(t||'').replace(/"/g,'&quot;');
@@ -8239,9 +8357,9 @@ function renderAlumnos(buscar){
         <option value="">Todos los cursos</option>${cursos.map(c=>`<option value="${esc(c)}"${c===_aluF.curso?' selected':''}>${c}</option>`).join('')}
       </select>
     </div>
-    <div id="lista-alumnos">${_tablaAlumnosHTML()}</div>`;
+    <div id="lista-alumnos">${_aluF.tab==='solicitudes'?solBandejaHTML():_tablaAlumnosHTML()}</div>`;
 }
-function _aluRefrescarTabla(){ const el=document.getElementById('lista-alumnos'); if(el) el.innerHTML=_tablaAlumnosHTML(); else navigate('alumnos'); }
+function _aluRefrescarTabla(){ const el=document.getElementById('lista-alumnos'); if(el) el.innerHTML=_aluF.tab==='solicitudes'?solBandejaHTML():_tablaAlumnosHTML(); else navigate('alumnos'); }
 function aluBuscar(q){ _aluF.q=q; _aluF.pag=1; _aluRefrescarTabla(); }
 function aluCurso(c){ _aluF.curso=c; _aluF.pag=1; _aluRefrescarTabla(); }
 function aluTab(t){ _aluF.tab=t; _aluF.pag=1; document.querySelector('.main-content').innerHTML=renderAlumnos(); }
@@ -14326,6 +14444,7 @@ function renderPreceptor(sec){
     {id:'mis-desig',    icon:'📌', label:'Mis Designaciones',grupo:'personal'},
     {id:'mis-licencias',icon:'📋', label:'Mis Licencias',    grupo:'personal'},
     {id:'confirmar-asist', icon:'☑️', label:'Confirmar Asistencia'+(acPendientesPrec(prec)?' <span style="background:#dc2626;color:#fff;border-radius:10px;padding:0 6px;font-size:11px">'+acPendientesPrec(prec)+'</span>':''), grupo:'alumnos'},
+    {id:'mis-alumnos',  icon:'🎓', label:'Mis alumnos/as',   grupo:'alumnos'},
     {id:'asistencias',  icon:'✅', label:'Tomar Asistencia', grupo:'alumnos'},
     {id:'alertas',      icon:'🚨', label:'Alertas de Faltas', grupo:'alumnos'},
     {id:'justificaciones',icon:'📄',label:'Justificaciones',  grupo:'alumnos'},
@@ -14345,6 +14464,7 @@ function renderPreceptor(sec){
   else if(sec==='mis-licencias')   content=renderPrecMisLicencias(prec);
   else if(sec==='confirmar-asist') content=renderPrecConfirmar(prec);
   else if(sec==='asistencias')     content=renderPrecAsistencias(prec);
+  else if(sec==='mis-alumnos')     content=renderPrecMisAlumnos(prec);
   else if(sec==='alertas')         content=renderPrecAlertas(prec);
   else if(sec==='justificaciones') content=renderPrecJustificaciones(prec);
   else if(sec==='comunicados')     content=renderPrecComunicados(prec);
@@ -16619,7 +16739,7 @@ function ptDatos(al,esFamilia){
    +bloque('🏫 Escolaridad',[['Curso',al.curso],['Estado',al.estado],['Ciclo lectivo',String(luaAnio())]])
    +bloque('📞 Contacto',[['Domicilio',al.domicilio],['Teléfono',al.telefono],['Email',al.email]])
    +bloque('👪 Familia',[['Padre',al.padre],['Madre',al.madre],['Tutor',al.tutor],['Tel. tutor',al.telTutor]])
-   +`</div>`+(esFamilia?'':`<button class="btn btn-primary" onclick="navigate('mi-legajo')">📋 Ver mi legajo completo</button>`);
+   +`</div>`+(esFamilia?`<button class="btn btn-primary" onclick="solicitarCambioAlumno(${al.id})">✏️ Solicitar cambio de datos</button>${solMisSolicitudesHTML(al.id)}`:`<button class="btn btn-primary" onclick="navigate('mi-legajo')">📋 Ver mi legajo completo</button>`);
 }
 
 // ── PORTAL ALUMNO ───────────────────────────────────────────────────

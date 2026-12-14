@@ -203,6 +203,12 @@ ok(E("JSON.stringify(calcAntig('2022-04-11','2026-12-10'))")==='{"años":4,"mese
 ok(E("JSON.stringify(sumarAntig({años:0,meses:0,dias:20},{años:0,meses:0,dias:15}))")==='{"años":0,"meses":1,"dias":5}','antigüedad: suma con meses de 30 días');
 E("(function(){const mc=document.querySelector('.main-content'); mc.innerHTML='<table><tbody>'+Array.from({length:15},(_,k)=>k%5===0?'<tr><td colspan=\"3\">Grupo '+k+'</td></tr>':'<tr><td>a</td><td>b</td><td>c</td></tr>').join('')+'</tbody></table>'; sgePaginarTablas(mc); window._tg=mc;})()");
 ok(E("_tg.querySelectorAll('.pg-oculta').length===0&&!_tg.querySelector('.sge-pager')"),'tablas agrupadas (Servicios): se ven completas, sin paginar');
+E("(function(){window._cuB2=currentUser; const a={id:7795001,nombre:'SOL, PRUEBA',apellido:'SOL',nombres:'PRUEBA',dni:'71000001',curso:'1°A - Mañana',estado:'activo',domicilio:'Calle 1'}; DB.alumnos.push(a); currentUser={id:55501,nombre:'Mamá Prueba',rol:'padre',hijoIds:[a.id]}; solicitarCambioAlumno(a.id); document.querySelector('.sol-campo[data-k=\"domicilio\"]').value='Calle 2'; document.getElementById('sol-motivo').value='Mudanza'; window.navigate=window.navigate||function(){}; solEnviar(a.id); window._solA=a;})()");
+ok(E("solPendientes().some(x=>x.alumnoId===_solA.id&&x.cambios[0].nuevo==='Calle 2')&&_solA.domicilio==='Calle 1'"),'familia: solicita cambio sin modificar el legajo');
+E("(function(){currentUser={id:1,nombre:'Directora',rol:'director'}; const x=solPendientes().find(y=>y.alumnoId===_solA.id); solResolver(x.id,true); solResolverOk(x.id,true);})()");
+ok(E("_solA.domicilio==='Calle 2'&&solLista().find(y=>y.alumnoId===_solA.id).estado==='aprobada'"),'gestión: al aprobar se aplica el cambio');
+E("(function(){eliminarAlumno(_solA.id); document.getElementById('elim-conf').value='ELIMINAR'; confirmarEliminarAlumno(_solA.id); currentUser=_cuB2;})()");
+ok(E("!DB.alumnos.some(a=>a.id===_solA.id)"),'gestión: puede eliminar un alumno');
 ok(E("[aduPct('0'),aduPct('95'),aduPct('77 %'),aduPct(''),aduPct('33%')].join('|')")==='0%|95%|77%||33%','la asistencia lleva el signo %');
 luaF={};
 E("luaF={bnC:'A - 1°UP8 - Noche'}");

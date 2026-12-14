@@ -178,12 +178,29 @@ select t_como('00000000-0000-0000-0000-0000000000e1');
 select t_eq(t_ids('alumnos'), '1:100,1:101', 'preceptor ve alumnos de su escuela');
 select t_eq(t_ids('certificacionesMedicas'), '', 'preceptor NO ve datos de salud de docentes');
 select t_eq(t_ids('docentes'), '', 'preceptor NO ve legajos de docentes');
+do $$ begin
+  update public.registros set datos = jsonb_set(datos,'{domicilio}','"X"') where coleccion='alumnos' and id='100';
+  if found then raise exception 'FALLA: preceptor modificó la ficha del alumno'; end if;
+  raise notice 'ok  preceptor no modifica la ficha del alumno (solo solicita)';
+end $$;
+do $$ begin
+  insert into public.registros(institucion_id,coleccion,id,datos) values (1,'solicitudesCambio','s1','{"alumnoId":100,"estado":"pendiente"}');
+  raise notice 'ok  preceptor crea solicitud de cambio';
+end $$;
 
 -- ── Familia (padre de 100) ──
 select t_como('00000000-0000-0000-0000-0000000000f1');
 select t_eq(t_ids('alumnos'), '1:100', 'familia ve sólo a su hijo/a');
 select t_eq(t_ids('notas'), '1:900', 'familia ve sólo notas de su hijo/a');
 select t_eq(t_ids('docentes'), '', 'familia no ve legajos');
+do $$ begin
+  insert into public.registros(institucion_id,coleccion,id,datos) values (1,'solicitudesCambio','s2','{"alumnoId":100,"estado":"pendiente"}');
+  raise notice 'ok  familia crea solicitud de cambio de su hijo/a';
+end $$;
+do $$ begin
+  insert into public.registros(institucion_id,coleccion,id,datos) values (1,'solicitudesCambio','s3','{"alumnoId":101,"estado":"pendiente"}');
+  raise exception 'FALLA: familia pidió cambios de otro alumno';
+exception when insufficient_privilege then raise notice 'ok  familia no pide cambios de otros alumnos'; end $$;
 do $$ begin
   update public.registros set datos = jsonb_set(datos,'{nota}','10') where coleccion='notas' and id='900';
   if found then raise exception 'FALLA: familia cambió una nota'; end if;
