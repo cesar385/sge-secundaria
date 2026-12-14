@@ -9846,7 +9846,17 @@ function buscarHistorial(obj, pred){
   return (obj?.historial||[]).find(pred) || null;
 }
 
+// La consulta recorre todas las instituciones a las que el usuario tiene
+// acceso (el Administrador: todas) y cualquier campo sirve solo para filtrar.
 function calcularResultadosConsultaTramites(){
+  const ids=(currentUser&&currentUser.rol==='admin')?Object.keys(INST_DATA||{}):[currentInstitucionId];
+  const res=[]; const vistos=new Set();
+  ids.forEach(k=>{ const data=INST_DATA[k]||(String(k)===String(currentInstitucionId)?DB:null); if(!data||vistos.has(data)) return; vistos.add(data);
+    const id=isNaN(+k)?k:+k;
+    sgeEnInstitucion(id,()=>_consultaTramitesInst(id).forEach(r=>res.push(r))); });
+  return res.sort((a,b)=>(b.desde||'').localeCompare(a.desde||''));
+}
+function _consultaTramitesInst(instIdActual){
   const f=consultaFiltros;
   const todos=[];
   const addRows=(tipoLabel,tipoIcon,arr,map)=>{
@@ -9875,21 +9885,26 @@ function calcularResultadosConsultaTramites(){
   addRows('Permuta','🔀',DB.permutas,p=>({id:p.id,nroExp:p.nroExp,docenteId:p.docenteId,estado:p.estado,desde:p.desde,hasta:p.hasta||'',plaza:p.nroPlazaOrigen||'',normaLegal:'',caracter:'',materia:DB.plazas.find(x=>x.nroPlaza===p.nroPlazaOrigen)?.materia||'',curso:DB.plazas.find(x=>x.nroPlaza===p.nroPlazaOrigen)?.curso||''}));
   addRows('Baja','⛔',DB.bajasTramite,b=>({id:b.id,nroExp:b.nroExp,docenteId:b.docenteId,estado:b.estado,desde:b.desde,hasta:b.hasta||'',plaza:b.nroPlaza||'',normaLegal:'',caracter:'',materia:DB.plazas.find(p=>p.nroPlaza===b.nroPlaza)?.materia||'',curso:DB.plazas.find(p=>p.nroPlaza===b.nroPlaza)?.curso||''}));
 
-  const inst=instActual();
+  const inst=(INSTITUCIONES||[]).find(i=>String(i.id)===String(instIdActual))||instActual()||{};
+  const sinAc=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const tiene=(campo,buscado)=>sinAc(campo).includes(sinAc(String(buscado).trim()));
 
   return todos.filter(r=>{
     const doc=DB.docentes.find(d=>d.id===r.docenteId);
+    // Datos para mostrar la fila aunque se consulte desde otra institución.
+    r._instId=instIdActual; r._instNombre=inst.nombre||''; r._agente=doc?(doc.nombre||`${doc.apellido||''}, ${doc.nombres||''}`):'—'; r._dni=doc?doc.dni:'';
+    const nomCompleto=doc?`${doc.apellido||''} ${doc.nombres||''} ${doc.nombre||''}`:'';
     // Datos del Agente — cada campo es independiente, no hace falta llenarlos todos
     if(f.agenteDni){
       const buscado=f.agenteDni.replace(/\D/g,'');
       const real=(doc?.dni||'').replace(/\D/g,'');
       if(!buscado || !real.includes(buscado)) return false;
     }
-    if(f.agenteApellido && !(doc?.apellido||'').toLowerCase().includes(f.agenteApellido.toLowerCase())) return false;
-    if(f.agenteNombrePila && !(doc?.nombres||'').toLowerCase().includes(f.agenteNombrePila.toLowerCase())) return false;
-    // Datos del Establecimiento
-    if(f.estabCue && !(inst?.cue||'').toLowerCase().includes(f.estabCue.toLowerCase())) return false;
-    if(f.estabNombre && !(inst?.nombre||'').toLowerCase().includes(f.estabNombre.toLowerCase())) return false;
+    if(f.agenteApellido && !tiene(doc?.apellido||nomCompleto, f.agenteApellido)) return false;
+    if(f.agenteNombrePila && !tiene(doc?.nombres||nomCompleto, f.agenteNombrePila)) return false;
+    // Datos del Establecimiento (de la institución del trámite)
+    if(f.estabCue && !String(inst?.cue||'').replace(/\D/g,'').includes(String(f.estabCue).replace(/\D/g,''))) return false;
+    if(f.estabNombre && !tiene(inst?.nombre, f.estabNombre)) return false;
     // Datos del Trámite
     if(f.nroExp && !(r.nroExp||'').toLowerCase().includes(f.nroExp.toLowerCase())) return false;
     if(f.finalizado==='si' && r.estado==='pendiente') return false;
@@ -9910,14 +9925,14 @@ function calcularResultadosConsultaTramites(){
     if(f.diferenciaDesdeValidacion!=='' && (r.diffDesdeValidacion===null || r.diffDesdeValidacion<Number(f.diferenciaDesdeValidacion))) return false;
     if(f.anio && String(r.desde||'').slice(0,4)!==f.anio) return false;
     // Otros Datos
-    if(f.departamento && !ciudadInst(inst).toLowerCase().includes(f.departamento.toLowerCase())) return false;
-    if(f.nivel && !(inst?.nivel||'').toLowerCase().includes(f.nivel.toLowerCase())) return false;
-    if(f.situacionRevista && r.caracter!==f.situacionRevista) return false;
+    if(f.departamento && !tiene(`${ciudadInst(inst)} ${inst?.departamento||''}`, f.departamento)) return false;
+    if(f.nivel && !tiene(`${inst?.nivel||''} ${typeof nivelDeInstitucion==='function'?nivelDeInstitucion(instIdActual):''} ${inst?.nombre||''}`, f.nivel)) return false;
+    if(f.situacionRevista && !(r.caracter===f.situacionRevista||(f.situacionRevista==='Sup. Término Fijo'&&r.caracter==='STF'))) return false;
     if(f.plaza && !String(r.plaza||'').toLowerCase().includes(f.plaza.toLowerCase())) return false;
     if(f.servicio && !String(r.materia||'').toLowerCase().includes(f.servicio.toLowerCase())) return false;
     if(f.subservicio && !String(r.curso||'').toLowerCase().includes(f.subservicio.toLowerCase())) return false;
     return true;
-  }).sort((a,b)=>(b.desde||'').localeCompare(a.desde||''));
+  });
 }
 
 function ejecutarConsultaTramites(){
@@ -9955,7 +9970,8 @@ function accItemConsulta(key, icon, label, bodyHTML){
 }
 
 // Doble click en el N° de Trámite de un resultado → detalle, según el tipo.
-function verDetalleConsultaTramite(tipoLabel, id){
+function verDetalleConsultaTramite(tipoLabel, id, instId){
+  if(instId!=null&&INST_DATA[instId]&&INST_DATA[instId]!==DB){ sgeEnInstitucion(instId,()=>verDetalleConsultaTramite(tipoLabel,id,null)); return; }
   if(tipoLabel==='Designación') verDetalleDesig(id);
   else if(tipoLabel==='Licencia') verDetalleLic(id);
   else if(tipoLabel==='Traslado') verDetalleTraslado(id);
@@ -10094,7 +10110,7 @@ function renderConsultaTramites(){
       <div>${formGroup('CUE',inputH('cf-estab-cue','text',f.estabCue,'Ingrese CUE'))}</div>
       <div>${formGroup('Nombre',inputH('cf-estab-nombre','text',f.estabNombre,'Nombre del establecimiento'))}</div>
     </div>
-    <div style="font-size:11px;color:#94a3b8">La consulta se limita siempre a la institución activa (${inst?.nombre||'—'}).</div>`;
+    <div style="font-size:11px;color:#94a3b8">${currentUser&&currentUser.rol==='admin'?'Se buscan los trámites de todas las instituciones.':`Se buscan los trámites de ${inst?.nombre||'la institución activa'}.`} Cualquier campo sirve solo.</div>`;
 
   const bodyTramite=`
     <div class="form-grid-3">
@@ -10153,9 +10169,10 @@ function renderConsultaTramites(){
 
   const colsRes=[
     {key:'tipo',label:'Tipo',render:r=>`<span style="white-space:nowrap">${r.tipoIcon} ${r.tipoLabel}</span>`},
-    {key:'nroExp',label:'N° Trámite',render:r=>`<span ondblclick="verDetalleConsultaTramite('${r.tipoLabel}',${r.id})" title="Doble click para ver el detalle" style="background:#ede9fe;color:#6d28d9;padding:2px 7px;border-radius:5px;font-size:11px;font-weight:700;cursor:pointer">${r.nroExp||'—'}</span>`},
-    {key:'doc',label:'Agente',render:r=>DB.docentes.find(d=>d.id===r.docenteId)?.nombre||'—'},
-    {key:'dni',label:'DNI',render:r=>DB.docentes.find(d=>d.id===r.docenteId)?.dni||'—'},
+    {key:'nroExp',label:'N° Trámite',render:r=>`<span ondblclick="verDetalleConsultaTramite('${r.tipoLabel}',${r.id},${JSON.stringify(r._instId)})" title="Doble click para ver el detalle" style="background:#ede9fe;color:#6d28d9;padding:2px 7px;border-radius:5px;font-size:11px;font-weight:700;cursor:pointer">${r.nroExp||'—'}</span>`},
+    {key:'inst',label:'Institución',render:r=>`<span style="font-size:12px">${r._instNombre||'—'}</span>`},
+    {key:'doc',label:'Agente',render:r=>r._agente||'—'},
+    {key:'dni',label:'DNI',render:r=>r._dni||'—'},
     {key:'plaza',label:'Plaza',render:r=>r.plaza||'—'},
     {key:'desde',label:'Desde',render:r=>fmtDate(r.desde)},
     {key:'hasta',label:'Hasta',render:r=>r.hasta?fmtDate(r.hasta):'—'},
