@@ -1428,7 +1428,8 @@ function tablaServiciosActualesSage(bloques, volverExpr, opts){
     cargos.forEach((claveGrupo,ci)=>{
       const cargoNombre=nombreGrupo[claveGrupo];
       const citems=porCargo[claveGrupo];
-      const colorCargo=coloresCargo[ci%coloresCargo.length];
+      // Mismo color para todas las horas cátedra; otro color para los cargos (Director/a, Vice, Secretario/a, Preceptor/a).
+      const colorCargo=(typeof esCargoJerarquico==='function'&&esCargoJerarquico(cargoNombre))?'#7c2d12':'#1d4ed8';
       bodyRowsHTML+=`<tr><td colspan="12" style="padding:7px 10px;font-weight:800;color:${colorCargo};font-size:12.5px;background:#f8fafc;border-top:2px solid #e2e8f0">${cargoNombre.toUpperCase()}${citems[0]&&citems[0].nroPlaza?' - '+citems[0].nroPlaza:''}</td></tr>`;
       bodyRowsHTML+=`<tr><td colspan="12" style="padding:4px 10px;font-weight:700;color:#334155;font-size:12px">${cargoNombre.toUpperCase()}</td></tr>`;
 
