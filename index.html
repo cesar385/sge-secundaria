@@ -187,7 +187,7 @@
   .search-input:focus { border-color: #60a5fa; }
 
   /* ── LOGIN ──────────────────────────────── */
-  #login-screen { min-height: 100vh; background: linear-gradient(135deg, #1a3a5c 0%, #0f2340 50%, #1a5c3a 100%);
+  #login-screen { position: relative; padding-bottom: 56px !important; min-height: 100vh; background: linear-gradient(135deg, #1a3a5c 0%, #0f2340 50%, #1a5c3a 100%);
     display: flex; align-items: center; justify-content: center; padding: 16px; }
   .login-box { width: 100%; max-width: 920px; display: grid; grid-template-columns: 1fr 1fr;
     border-radius: 16px; overflow: hidden; box-shadow: 0 30px 80px rgba(0,0,0,0.5); }
@@ -319,6 +319,19 @@
   .persona-celda .sub{font-size:11px;color:#64748b;margin-top:1px;max-width:200px;overflow-wrap:anywhere}
   .tab-btn .cnt{display:inline-block;margin-left:6px;background:#e2e8f0;color:#334155;border-radius:999px;padding:0 7px;font-size:11px;font-weight:700}
   .tab-btn.active .cnt{background:rgba(255,255,255,.3);color:inherit}
+  /* Pie de página de todo el sistema */
+  .main-col{flex:1;display:flex;flex-direction:column;min-width:0}
+  .main-col>.main-content{flex:1}
+  .sge-footer{border-top:1px solid #e2e8f0;background:#fff;color:#64748b;font-size:12px;padding:12px 28px;display:flex;justify-content:space-between;align-items:center;gap:8px 18px;flex-wrap:wrap}
+  .sge-footer a{color:#475569;text-decoration:none;font-weight:600}
+  .sge-footer a:hover{color:#1a3a5c;text-decoration:underline}
+  .sge-footer .marca{font-weight:800;color:#1a3a5c}
+  .sge-footer .sep{color:#cbd5e1}
+  .sge-footer-login{position:absolute;left:0;right:0;bottom:0;text-align:center;color:rgba(255,255,255,.6);font-size:12px;padding:12px 16px}
+  .sge-footer-login a{color:rgba(255,255,255,.85);text-decoration:none;font-weight:600}
+  .sge-footer-login a:hover{text-decoration:underline}
+  @media (max-width:640px){.sge-footer{padding:10px 14px;justify-content:center;text-align:center}}
+  @media print{.sge-footer,.sge-footer-login{display:none!important}}
 </style>
 </head>
 <body>
@@ -350,6 +363,7 @@
       <button class="btn btn-primary" style="width:100%;padding:13px;font-size:15px" onclick="doLogin()">Ingresar al Sistema</button>
     </div>
   </div>
+  <div class="sge-footer-login">© 2026 SGE Secundaria — Sistema de Gestión Escolar · Powered by <strong>Cesar Danderfert</strong> · <a href="privacidad.html" target="_blank" rel="noopener">Política de privacidad</a></div>
 </div>
 
 <!-- APP -->
@@ -2914,11 +2928,22 @@ function navigate(sec){
 // ═══════════════════════════════════════════════════════════════
 // LAYOUT BUILDER
 // ═══════════════════════════════════════════════════════════════
+// Pie de página común a todas las pantallas del sistema.
+function sgeFooterHTML(){
+  let inst={}; try{ if(currentInstitucionId!=null&&typeof instActual==='function') inst=instActual()||{}; }catch(e){}
+  return `<footer class="sge-footer">
+    <span>© ${new Date().getFullYear()} <span class="marca">SGE Secundaria</span> — Sistema de Gestión Escolar${inst.nombre?` <span class="sep">|</span> ${inst.nombre}${inst.cue?' · CUE '+inst.cue:''}`:''}</span>
+    <span><a href="privacidad.html" target="_blank" rel="noopener">Política de privacidad</a> <span class="sep">·</span> Datos protegidos por la Ley 25.326 <span class="sep">·</span> Powered by <strong>Cesar Danderfert</strong></span>
+  </footer>`;
+}
 function buildLayout(sidebarHTML, contentHTML){
   document.getElementById('app-body').innerHTML=`
     <div class="layout">
       <aside class="sidebar">${sidebarHTML}</aside>
-      <main class="main-content">${contentHTML}</main>
+      <div class="main-col">
+        <main class="main-content">${contentHTML}</main>
+        ${sgeFooterHTML()}
+      </div>
     </div>`;
 }
 // Etiquetas del menú en mayúsculas («CARGAR TRAMITE») → «Cargar trámite».
