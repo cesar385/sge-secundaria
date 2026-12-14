@@ -2319,6 +2319,8 @@ function _bootApp(){
   renderTopbar();
   renderApp();
   setTimeout(()=>checkAutomatismos(), 500);
+  // Revisa cada hora (si el sistema queda abierto al pasar la fecha de cierre).
+  if(!window._sgeIntervaloBajas) window._sgeIntervaloBajas=setInterval(()=>{ try{ if(checkDesignacionesVencidas()) navigate(currentSection); }catch(e){} }, 3600000);
   setTimeout(actualizarBannerSheets, 1500);
 }
 function doLogout(){
@@ -4763,7 +4765,31 @@ function showToast(msg, color='#166534'){
 /** Llama a todos los automatismos al cargar dashboard o al hacer login */
 function checkAutomatismos(){
   checkLicenciasVencidas();
+  checkDesignacionesVencidas();
   checkReintegrosAutomaticos();
+}
+
+/** Al cumplirse la fecha de cierre («hasta») de una designación activa o en
+ *  licencia, pasa sola a «baja» y se ve en Servicios históricos. Se revisan
+ *  todas las instituciones cargadas. */
+function checkDesignacionesVencidas(){
+  const hoy=new Date().toISOString().split('T')[0];
+  let cambios=0;
+  const conjuntos=[DB, ...Object.values(INST_DATA||{}).filter(x=>x&&x!==DB)];
+  conjuntos.forEach(data=>{
+    (data.designaciones||[]).forEach(d=>{
+      if((d.estado==='activa'||d.estado==='licencia')&&d.hasta&&String(d.hasta).slice(0,10)<hoy){
+        const antes=d.estado;
+        d.estado='baja'; d.fechaBaja=d.fechaBaja||String(d.hasta).slice(0,10); d.motivoBaja=d.motivoBaja||'Cumplimiento de fecha de cierre';
+        (d.historial=d.historial||[]).push({fecha:new Date().toISOString(),operacion:'BAJA AUTOMÁTICA',comentario:`Fecha de cierre cumplida (${fmtDate(d.hasta)}): ${antes==='licencia'?'En licencia':'Activa'} → Baja.`,usuario:'Sistema'});
+        if(data===DB){ try{ crearNotificacion(d.docenteId,'mod_desig','Designación finalizada',`Tu designación en ${d.materia||d.cargo||''}${d.curso?' — '+d.curso:''} (Plaza ${d.nroPlaza}) pasó a Baja por cumplirse la fecha de cierre (${fmtDate(d.hasta)}).`); }catch(e){} }
+        _logAuto(`Designación ${d.id} (plaza ${d.nroPlaza}) → Baja por fecha de cierre`);
+        cambios++;
+      }
+    });
+  });
+  if(cambios){ try{ guardarEstado(); }catch(e){} }
+  return cambios;
 }
 
 /** Cuando una licencia aprobada vence → reactivar sólo las designaciones que cubría */
