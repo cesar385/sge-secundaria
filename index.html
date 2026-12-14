@@ -12124,7 +12124,7 @@ function renderServiciosSageLegajo(personaId, persona, desigActivas, desigHistAr
     const totalFilas=bloquesH.reduce((a,b)=>a+b.items.length,0);
     // Formato compacto, como SAGE: una fila por servicio bajo el nombre de la
     // institución (sin subgrupos ni totales).
-    const thH=['','Encabezado','Función','Nivel','Plaza','S.R.','Tur','Div','Hs','Asignatura','F. Alta','F. Baja'];
+    const thH=['','Encabezado','Hs','Asignatura','S.R.','PP','Nivel','Programa','Div','Turno','F Desig','F Baja'];
     const td='padding:3px 6px;border-bottom:1px solid #eef2f7;font-size:11.5px;white-space:nowrap';
     let filasH='';
     bloquesH.forEach(b=>{
@@ -12134,14 +12134,14 @@ function renderServiciosSageLegajo(personaId, persona, desigActivas, desigHistAr
         filasH+=`<tr>
           <td style="${td};text-align:center;cursor:pointer;color:#0e7490;font-weight:800" onclick="_histPlazaReturnFn=()=>{${volverExpr||"navigate(currentSection||'designaciones')"}};verHistorialPlaza('${d.nroPlaza}'${d._institucionId!=null?`,${JSON.stringify(d._institucionId)}`:''})" title="Historial de la plaza">+</td>
           <td style="${td};color:#1e40af;font-weight:700;line-height:1.3">P: ${d.nroPlaza||'—'}<br>S: ${codS}</td>
-          <td style="${td}">${String(d.cargo||'—').replace(/\/a\b/,'').toUpperCase()}</td>
-          <td style="${td}">${String(d.nivel||'Secundario').toUpperCase()}</td>
-          <td style="${td}">${d.nroPlaza||'—'}</td>
-          <td style="${td}">${abrevSR(d.caracter)}</td>
-          <td style="${td};text-align:center">${abrevTurno(d.turno||'')}</td>
-          <td style="${td};max-width:90px;overflow:hidden;text-overflow:ellipsis" title="${String(d.curso||'').replace(/"/g,'&quot;')}">${d.curso||'—'}</td>
           <td style="${td};text-align:center;font-weight:700">${d.horas||0}</td>
           <td style="${td};max-width:300px;overflow:hidden;text-overflow:ellipsis" title="${String(d.materia||'').replace(/"/g,'&quot;')}">${String(d.materia||'S/D').toUpperCase()}</td>
+          <td style="${td}">${abrevSR(d.caracter)}</td>
+          <td style="${td}">ED</td>
+          <td style="${td}">${String(d.nivel||'Secundario').toUpperCase()}</td>
+          <td style="${td}">${d.programa||'—'}</td>
+          <td style="${td};max-width:110px;overflow:hidden;text-overflow:ellipsis" title="${String(d.curso||'').replace(/"/g,'&quot;')}">${d.curso||'—'}</td>
+          <td style="${td};text-align:center">${abrevTurno(d.turno||'')}</td>
           <td style="${td}">${fmtDate(d.desde)}</td>
           <td style="${td}">${d.hasta?fmtDate(d.hasta):'—'}</td></tr>`;
       });
