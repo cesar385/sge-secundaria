@@ -4781,6 +4781,7 @@ function checkDesignacionesVencidas(){
   const conjuntos=[DB, ...Object.values(INST_DATA||{}).filter(x=>x&&x!==DB)];
   // «STF» es la sigla de «Sup. Término Fijo»: se unifica para que se agrupen y cuenten juntas.
   conjuntos.forEach(data=>{ ['designaciones','plazas'].forEach(k=>(data[k]||[]).forEach(x=>{ if(x&&x.caracter==='STF'){ x.caracter='Sup. Término Fijo'; cambios++; } })); });
+  try{ cambios+=sgeUnificarAntiguedades(); }catch(e){}
   conjuntos.forEach(data=>{
     (data.designaciones||[]).forEach(d=>{
       if((d.estado==='activa'||d.estado==='licencia')&&d.hasta&&String(d.hasta).slice(0,10)<hoy){
@@ -13575,6 +13576,7 @@ function guardarLegajoDocente(docId, tab){
       obs:g('ant-cs-obs')||'',
       desde:g('ant-cs-desde')||'', hasta:g('ant-cs-hasta')||'',
     };
+    sgeCompartirAntiguedad(DB.docentes[idx]);
   }
 
   const toast=document.createElement('div');
@@ -14540,6 +14542,39 @@ function renderTabAntiguedad(doc, esAdmin){
     ${histHTML}`;
 }
 // ── El Administrador corrige la antigüedad (queda registrado con motivo) ──
+// La antigüedad (No Docente, Certificación, por nivel e historial) es de la
+// persona: se comparte entre todos sus legajos (mismo DNI o CUIL) en todas
+// las instituciones.
+function sgeMismasPersonas(doc){
+  const dni=_normDni(doc&&doc.dni), cuil=_normDni(doc&&doc.cuil), res=[];
+  if(!dni&&!cuil) return [doc];
+  const conjuntos=[DB, ...Object.values(INST_DATA||{}).filter(x=>x&&x!==DB)];
+  conjuntos.forEach(data=>(data.docentes||[]).forEach(d=>{ if(d===doc||(dni&&_normDni(d.dni)===dni)||(cuil&&_normDni(d.cuil)===cuil)) if(!res.includes(d)) res.push(d); }));
+  return res;
+}
+function sgeCompartirAntiguedad(doc){
+  if(!doc||!doc.antiguedad) return;
+  const copia=JSON.parse(JSON.stringify(doc.antiguedad));
+  sgeMismasPersonas(doc).forEach(d=>{ if(d!==doc) d.antiguedad=JSON.parse(JSON.stringify(copia)); });
+}
+// Unifica al cargar: para cada persona se toma la antigüedad del legajo con
+// más modificaciones registradas (o con valores cargados) y se copia al resto.
+function sgeUnificarAntiguedades(){
+  let cambios=0; const vistos=new Set();
+  const conjuntos=[DB, ...Object.values(INST_DATA||{}).filter(x=>x&&x!==DB)];
+  const peso=d=>{ const a=d.antiguedad||{}; const n=x=>(x&&((x.años||0)+(x.meses||0)+(x.dias||0)))?1:0;
+    return (a.historial||[]).length*10+n(a.noDocente)+n(a.certServicio)+Object.keys(a.porNivel||{}).length; };
+  conjuntos.forEach(data=>(data.docentes||[]).forEach(d=>{
+    if(vistos.has(d)) return;
+    const grupo=sgeMismasPersonas(d); grupo.forEach(x=>vistos.add(x));
+    if(grupo.length<2) return;
+    const mejor=grupo.slice().sort((a,b)=>peso(b)-peso(a))[0];
+    if(!mejor.antiguedad) return;
+    const txt=JSON.stringify(mejor.antiguedad);
+    grupo.forEach(x=>{ if(x!==mejor&&JSON.stringify(x.antiguedad||null)!==txt){ x.antiguedad=JSON.parse(txt); cambios++; } });
+  }));
+  return cambios;
+}
 function antAdminEditar(docId){ _antEditAdmin=docId; abrirLegajoAdmin(docId,'antiguedad'); }
 function antAdminCancelar(docId){ _antEditAdmin=null; abrirLegajoAdmin(docId,'antiguedad'); }
 function antAdminGuardar(docId){
@@ -14565,6 +14600,7 @@ function antAdminGuardar(docId){
   if(antes.nd!==despues.nd) cambios.push(`No Docente ${antes.nd} → ${despues.nd}`);
   if(antes.cs!==despues.cs) cambios.push(`Cert. de Servicio ${antes.cs} → ${despues.cs}`);
   (ant.historial=ant.historial||[]).push({fecha:new Date().toISOString().split('T')[0], usuario:currentUser.nombre||currentUser.usuario||'Administrador', motivo, detalle:cambios.join(' · ')||'Sin cambios en los valores'});
+  sgeCompartirAntiguedad(doc);
   _antEditAdmin=null; guardarEstado(); abrirLegajoAdmin(docId,'antiguedad'); showToast('✅ Antigüedad actualizada');
 }
 

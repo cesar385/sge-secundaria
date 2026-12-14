@@ -223,6 +223,8 @@ ok(E("DB.designaciones.find(x=>x.id===5550010).estado==='baja'&&DB.designaciones
 ok(E("(function(){const p={id:9980001,dni:'98000001',antiguedad:{porNivel:{Primario:{años:2,meses:2,dias:6,al:'2026-12-10'}}}}; const a=antigPorNivel(p,'Primario','2026-12-10'); const tot=antigDocente(p,'2026-12-10'); return a.años===2&&a.meses===2&&a.dias===6&&tot.años===0&&tot.meses===0;})()"),'antigüedad por nivel certificada sin modificar el total docente');
 E("(function(){DB.plazas.push({id:9960001,nroPlaza:'PZ-T1',materia:'TIC',turno:'Mañana',estado:'activa',habilitada:true}); DB.designaciones.push({id:9960002,nroPlaza:'PZ-T1',docenteId:DB.docentes[0].id,desde:'2026-03-01',hasta:'2027-02-28',estado:'activa'});})()");
 ok(E("wizPlazaDisponible(DB.plazas.find(p=>p.nroPlaza==='PZ-T1'),'2024-10-03','2025-02-28').ok&&!wizPlazaDisponible(DB.plazas.find(p=>p.nroPlaza==='PZ-T1'),'2024-10-03','').ok&&wizPlazasDesigOpts('2024-10-03','2025-02-28','').includes('value=\"PZ-T1\"')"),'cargar trámite: plaza ocupada hoy está libre para una designación pasada');
+E("(function(){const a={id:9950001,dni:'95000001',antiguedad:{noDocente:{años:3,meses:0,dias:0},historial:[{motivo:'x'}]}}; const b={id:9950002,dni:'95.000.001',antiguedad:{}}; DB.docentes.push(a); const otra=Object.values(INST_DATA).find(x=>x!==DB)||(INST_DATA[999]={docentes:[]}); (otra.docentes=otra.docentes||[]).push(b); window._ua=a; window._ub=b; sgeUnificarAntiguedades();})()");
+ok(E("_ub.antiguedad.noDocente&&_ub.antiguedad.noDocente.años===3"),'antigüedad: igual en todas las instituciones (mismo DNI)');
 ok(E("[aduPct('0'),aduPct('95'),aduPct('77 %'),aduPct(''),aduPct('33%')].join('|')")==='0%|95%|77%||33%','la asistencia lleva el signo %');
 luaF={};
 E("luaF={bnC:'A - 1°UP8 - Noche'}");
