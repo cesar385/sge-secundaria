@@ -7464,10 +7464,42 @@ function fmtDate(d){ if(!d) return '—'; const p=d.split('-'); return p.length=
 // Fecha de la PRIMERA designación del agente (en cualquier institución, hallado
 // por DNI/CUIL). La antigüedad docente se cuenta desde ahí; si no tiene
 // designaciones cargadas, se usa la fecha de ingreso registrada.
-// Fecha desde la que se cuenta la antigüedad docente: la que fijó el
-// Administrador (si la corrigió) o la de la primera designación.
-function fechaInicioAntiguedad(persona){
-  return (persona&&persona.antiguedad&&persona.antiguedad.docenteDesde)||fechaPrimeraDesignacion(persona);
+// Antigüedad docente según las fechas de las designaciones del agente (en
+// todas las instituciones, por DNI/CUIL): se suman los períodos designados,
+// sin contar dos veces los días en que tuvo más de una designación a la vez.
+// «corte» limita el cálculo a una fecha (p. ej. inicio de una licencia).
+function periodosDesignacionAgente(persona, corte){
+  if(!persona) return [];
+  const nz=v=>String(v||'').replace(/\D/g,'');
+  const dni=nz(persona.dni), cuil=nz(persona.cuil);
+  const hoy=new Date().toISOString().split('T')[0], tope=(corte&&corte<hoy)?corte:hoy;
+  const ok=d=>d&&d.desde&&!['rechazada','anulada','pendiente'].includes(d.estado);
+  const per=[];
+  const considerar=(data,esMisma)=>{
+    (data.designaciones||[]).forEach(d=>{
+      if(!ok(d)) return;
+      let es=esMisma&&d.docenteId===persona.id;
+      if(!es){ const dc=(data.docentes||[]).find(x=>x.id===d.docenteId); es=!!(dc&&((dni&&nz(dc.dni)===dni)||(cuil&&nz(dc.cuil)===cuil))); }
+      if(!es) return;
+      const ini=String(d.desde).slice(0,10); let fin=String(d.hasta||'').slice(0,10)||tope;
+      if(fin>tope) fin=tope;
+      if(ini<=fin) per.push([ini,fin]);
+    });
+  };
+  try{
+    Object.keys(INST_DATA).forEach(k=>considerar(INST_DATA[k],INST_DATA[k]===DB));
+    if(!Object.values(INST_DATA).includes(DB)) considerar(DB,true);
+  }catch(e){}
+  per.sort((a,b)=>a[0].localeCompare(b[0]));
+  const unidos=[];
+  const diaSig=f=>{ const x=new Date(f+'T00:00:00'); x.setDate(x.getDate()+1); return x.toISOString().slice(0,10); };
+  per.forEach(([a,b])=>{ const u=unidos[unidos.length-1]; if(u&&a<=diaSig(u[1])){ if(b>u[1]) u[1]=b; } else unidos.push([a,b]); });
+  return unidos;
+}
+function antigDocente(persona, corte){
+  const per=periodosDesignacionAgente(persona, corte);
+  if(!per.length){ const f=fechaPrimeraDesignacion(persona); return f?calcAntig(f,corte):{años:0,meses:0,dias:0}; }
+  return per.reduce((acc,[a,b])=>sumarAntig(acc,calcAntig(a,b)),{años:0,meses:0,dias:0});
 }
 function fechaPrimeraDesignacion(persona){
   if(!persona) return '';
@@ -10800,7 +10832,7 @@ function generarFormularioLicencia(licId){
     'Cargo Político':'Cargo Político','Tit. Condicional R500':'Tit. Condicional R500',
     'Estabilidad Laboral':'Estabilidad Laboral',
   };
-  const _fpd = fechaInicioAntiguedad(doc); const antigDoc = _fpd ? calcAntig(_fpd, lic.desde) : null;
+  const _fpd = fechaPrimeraDesignacion(doc); const antigDoc = _fpd ? antigDocente(doc, lic.desde) : null;
   const antigTexto = antigDoc ? `${antigDoc.años}a ${antigDoc.meses}m` : '—';
 
   // Plaza(s) afectada(s) por la licencia (equivalente al Rubro 5), agrupadas por institución
@@ -10928,7 +10960,7 @@ function generarNotifDesignacion(desigId){
     'STF':           'Suplente por Titular con Funciones (STF) — Art. 80',
   };
   const carDesc = CARACTER_DESC[desig.caracter] || desig.caracter;
-  const _fpd2 = fechaInicioAntiguedad(doc); const antig = _fpd2 ? (a=>`${a.años}a ${a.meses}m`)(calcAntig(_fpd2,desig.desde)) : '—';
+  const _fpd2 = fechaPrimeraDesignacion(doc); const antig = _fpd2 ? (a=>`${a.años}a ${a.meses}m`)(antigDocente(doc,desig.desde)) : '—';
   const hoy = new Date().toLocaleDateString('es-AR');
 
   const html = `<!DOCTYPE html>
@@ -11860,27 +11892,27 @@ function renderServiciosSageLegajo(personaId, persona, desigActivas, desigHistAr
       </div>`;
   } else if(legajoServSubtab==='antiguedades'){
     const da=persona.antiguedad||{};
-    const antigDocente=calcAntig(fechaInicioAntiguedad(persona));
+    const antigDocAg=antigDocente(persona);
     const antigNoDoc=da.noDocente||{años:0,meses:0,dias:0};
     const antigCert=da.certServicio||{años:0,meses:0,dias:0};
-    const antigTotalCGE=sumarAntig(antigDocente,antigNoDoc);
-    const antigLiqDoc=sumarAntig(antigDocente,antigCert);
+    const antigTotalCGE=sumarAntig(antigDocAg,antigNoDoc);
+    const antigLiqDoc=sumarAntig(antigDocAg,antigCert);
     const nivelInst=(inst&&inst.nivel)||'Secundario';
     const esFuncionario=['Director/a','Vice Director/a','Secretario/a'].includes(persona.cargo);
     const cero={años:0,meses:0,dias:0};
 
     const filas=[
-      {tipo:'Ant. CGE para antecedentes : Docente', r:antigDocente},
+      {tipo:'Ant. CGE para antecedentes : Docente', r:antigDocAg},
       {tipo:'Ant. CGE para antecedentes : No Docente', r:antigNoDoc},
-      {tipo:'Ant. Concurso Nivel Inicial', r: nivelInst==='Inicial'?antigDocente:cero},
-      {tipo:'Ant. Concurso Nivel Medio', r: nivelInst==='Secundario'?antigDocente:cero},
-      {tipo:'Ant. Concurso Nivel Primario', r: nivelInst==='Primario'?antigDocente:cero},
-      {tipo:'Ant. Concurso Nivel Superior', r: nivelInst==='Superior'?antigDocente:cero},
+      {tipo:'Ant. Concurso Nivel Inicial', r: nivelInst==='Inicial'?antigDocAg:cero},
+      {tipo:'Ant. Concurso Nivel Medio', r: nivelInst==='Secundario'?antigDocAg:cero},
+      {tipo:'Ant. Concurso Nivel Primario', r: nivelInst==='Primario'?antigDocAg:cero},
+      {tipo:'Ant. Concurso Nivel Superior', r: nivelInst==='Superior'?antigDocAg:cero},
       {tipo:'Ant. para Liquidaciones : Complementaria', r:antigCert},
       {tipo:'Ant. para Liquidaciones : Total CGE', r:antigTotalCGE},
       {tipo:'Ant. Pura : Complementaria', r:antigCert},
-      {tipo:'Ant. Pura : Docente', r:antigDocente},
-      {tipo:'Ant. Pura : Funcionario', r: esFuncionario?antigDocente:cero},
+      {tipo:'Ant. Pura : Docente', r:antigDocAg},
+      {tipo:'Ant. Pura : Funcionario', r: esFuncionario?antigDocAg:cero},
       {tipo:'Ant. Pura : No Docente dependiente del CGE', r:antigNoDoc},
       {tipo:'Certificación Servicio', r:antigCert},
       {tipo:'Liq_Doc + Ant. Complementaria', r:antigLiqDoc},
@@ -13458,7 +13490,7 @@ function liqPorcentajePago(lic){
 function liqAntiguedad(persona, r){
   if(!persona) return {años:0,meses:0,dias:0};
   const ant=persona.antiguedad||{};
-  const base=calcAntig(fechaInicioAntiguedad(persona), r.fin);
+  const base=antigDocente(persona, r.fin);
   const nd={años:ant.noDocente?.años||0, meses:ant.noDocente?.meses||0, dias:ant.noDocente?.dias||0};
   const cs={años:ant.certServicio?.años||0, meses:ant.certServicio?.meses||0, dias:ant.certServicio?.dias||0};
   return sumarAntig(sumarAntig(base,nd),cs);
@@ -13959,7 +13991,7 @@ function liqReciboHTML(liq){
     <tr><td colspan="4" style="padding:8px;text-align:right;font-weight:700">LÍQUIDO A PAGAR</td><td style="padding:8px;text-align:right;font-weight:800;font-size:14px;border:2px solid #111">${num(tot.neto)}</td></tr>
   </table>
   <table style="border-top:1px solid #d1d5db;margin-top:6px"><tr>
-    ${campo('Fecha de ingreso',fmtDate(fechaInicioAntiguedad(persona))||'—')}${campo('Sueldo básico',num(basicoTot))}${campo('Fecha de pago',fmtDate(fechaPago))}${campo('Acreditado en',esc(persona.banco||'—'))}${campo('CBU',esc(persona.cbu||'—'))}</tr></table>
+    ${campo('Fecha de ingreso',fmtDate(fechaPrimeraDesignacion(persona))||'—')}${campo('Sueldo básico',num(basicoTot))}${campo('Fecha de pago',fmtDate(fechaPago))}${campo('Acreditado en',esc(persona.banco||'—'))}${campo('CBU',esc(persona.cbu||'—'))}</tr></table>
   <div style="padding:8px;border-top:1px solid #d1d5db"><strong>Importe neto en letras:</strong> ${liqNumeroALetras(tot.neto)}</div>
   <div style="padding:2px 8px"><strong>Antigüedad reconocida:</strong> ${ant.años||0} años, ${ant.meses||0} meses, ${ant.dias||0} días</div>
   <div style="padding:2px 8px 8px"><strong>Licencias en el período:</strong> ${dl.total?`${dl.total} día(s) — con goce ${dl.conGoce}, con goce 50% ${dl.parcial}, sin goce ${dl.sinGoce}`:'Sin licencias'}</div>
@@ -14069,10 +14101,10 @@ function renderTabAntiguedad(doc, esAdmin){
   const editandoAdmin=puedeModificar&&_antEditAdmin===doc.id;
   const vistaAdmin=esAdmin;           // contexto (botones, notas)
   esAdmin=esAdmin&&!editandoAdmin;    // a partir de acá: «solo lectura»
-  const desdeDoc=fechaInicioAntiguedad(doc), desdeAuto=fechaPrimeraDesignacion(doc);
+  const desdeDoc=fechaPrimeraDesignacion(doc), periodos=periodosDesignacionAgente(doc);
 
-  // Fila DOCENTE: calculada desde la primera designación (o la fecha que fijó el Administrador)
-  const antDoc=calcAntig(desdeDoc);
+  // Fila DOCENTE: suma de los períodos de las designaciones
+  const antDoc=antigDocente(doc);
 
   // Fila NO DOCENTE: manual
   const antND={ años:ant.noDocente?.años||0, meses:ant.noDocente?.meses||0, dias:ant.noDocente?.dias||0 };
@@ -14138,7 +14170,7 @@ function renderTabAntiguedad(doc, esAdmin){
   const histHTML=vistaAdmin&&hist.length?`<details style="margin-top:14px"><summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:#475569">🕓 Modificaciones del Administrador (${hist.length})</summary>
       <div style="margin-top:8px">${hist.map(h=>`<div style="font-size:12px;color:#334155;padding:6px 0;border-bottom:1px solid #f1f5f9"><strong>${fmtDate(h.fecha)}</strong> · ${h.usuario||'—'} — ${h.motivo||''}<div style="color:#64748b;font-size:11.5px">${h.detalle||''}</div></div>`).join('')}</div></details>`:'';
   const notaEditable=editandoAdmin
-    ? `<div class="alert-warning" style="margin-bottom:14px;font-size:12px">✏️ <strong>Modificación por el Administrador.</strong> Podés corregir la fecha desde la que se cuenta la antigüedad docente y los valores de No Docente y Certificación de Servicio. Indicá el motivo: queda registrado.</div>`
+    ? `<div class="alert-warning" style="margin-bottom:14px;font-size:12px">✏️ <strong>Modificación por el Administrador.</strong> Podés corregir los valores de No Docente y Certificación de Servicio. La antigüedad Docente se calcula siempre con las fechas de las designaciones. Indicá el motivo: queda registrado.</div>`
     : esAdmin
     ? `<div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:10px 14px;font-size:12px;color:#0369a1;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
         <span>🔒 La antigüedad la registra el/la docente desde su portal, previa certificación.${puedeModificar?' Si es necesario, el Administrador puede corregirla.':''}</span>
@@ -14170,12 +14202,11 @@ function renderTabAntiguedad(doc, esAdmin){
           <tr>
             <td style="${tdLabelStyle}">
               <div>Docente</div>
-              ${editandoAdmin?`<div style="font-size:10.5px;color:#64748b;margin-top:4px">Contar desde:
-                  <input id="ant-doc-desde" type="date" class="form-input" style="width:150px;font-size:12px;padding:4px 6px;margin-top:2px" value="${desdeDoc||''}">
-                  <div style="font-size:10px;color:#94a3b8">Primera designación: ${fmtDate(desdeAuto)||'—'}</div></div>`
-              :`<div style="font-size:10px;color:#94a3b8;margin-top:2px">
-                Desde: ${fmtDate(desdeDoc)}${ant.docenteDesde?' <span style="color:#b45309;font-weight:700">(corregida por el Administrador)</span>':''} · calculado al ${fmtDate(hoy)}
-              </div>`}
+              <div style="font-size:10px;color:#94a3b8;margin-top:2px">
+                Según ${periodos.length} período${periodos.length!==1?'s':''} de designación${desdeDoc?' · desde '+fmtDate(desdeDoc):''} · calculado al ${fmtDate(hoy)}
+              </div>
+              ${periodos.length?`<details style="margin-top:4px"><summary style="font-size:10.5px;color:#64748b;cursor:pointer;font-weight:600">Ver períodos</summary>
+                <div style="font-size:10.5px;color:#475569;margin-top:3px;font-weight:500">${periodos.map(([x,y])=>`${fmtDate(x)} → ${fmtDate(y)}`).join('<br>')}</div></details>`:''}
             </td>
             <td style="${tdNumStyle}color:#1a3a5c">${antDoc.años}</td>
             <td style="${tdNumStyle}color:#1a3a5c">${antDoc.meses}</td>
@@ -14259,15 +14290,12 @@ function antAdminGuardar(docId){
   const motivo=g('ant-motivo'); if(!motivo){ showToast('Indicá el motivo de la modificación.','#991b1b'); return; }
   const ant=doc.antiguedad=doc.antiguedad||{};
   const txt=a=>`${a.años||0}a ${a.meses||0}m ${a.dias||0}d`;
-  const antes={desde:fechaInicioAntiguedad(doc), nd:txt(ant.noDocente||{}), cs:txt(ant.certServicio||{})};
-  const desde=g('ant-doc-desde');
-  if(desde&&desde>new Date().toISOString().split('T')[0]){ showToast('La fecha de inicio no puede ser futura.','#991b1b'); return; }
-  if(desde&&desde!==fechaPrimeraDesignacion(doc)) ant.docenteDesde=desde; else delete ant.docenteDesde;
+  const antes={nd:txt(ant.noDocente||{}), cs:txt(ant.certServicio||{})};
+  delete ant.docenteDesde;
   ant.noDocente={años:gn('ant-nd-a'), meses:gn('ant-nd-m'), dias:gn('ant-nd-d'), obs:g('ant-nd-obs')};
   ant.certServicio={años:gn('ant-cs-a'), meses:gn('ant-cs-m'), dias:gn('ant-cs-d'), obs:g('ant-cs-obs'), desde:g('ant-cs-desde'), hasta:g('ant-cs-hasta')};
-  const despues={desde:fechaInicioAntiguedad(doc), nd:txt(ant.noDocente), cs:txt(ant.certServicio)};
+  const despues={nd:txt(ant.noDocente), cs:txt(ant.certServicio)};
   const cambios=[];
-  if(antes.desde!==despues.desde) cambios.push(`Docente desde ${fmtDate(antes.desde)||'—'} → ${fmtDate(despues.desde)||'—'}`);
   if(antes.nd!==despues.nd) cambios.push(`No Docente ${antes.nd} → ${despues.nd}`);
   if(antes.cs!==despues.cs) cambios.push(`Cert. de Servicio ${antes.cs} → ${despues.cs}`);
   (ant.historial=ant.historial||[]).push({fecha:new Date().toISOString().split('T')[0], usuario:currentUser.nombre||currentUser.usuario||'Administrador', motivo, detalle:cambios.join(' · ')||'Sin cambios en los valores'});
