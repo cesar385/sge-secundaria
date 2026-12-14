@@ -12142,7 +12142,7 @@ function sgeImprimirSeccion(el){
     body{font-family:Arial,Helvetica,sans-serif;color:#0f172a;margin:0;padding:18px;font-size:12px}
     .enc{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #1a3a5c;padding-bottom:8px;margin-bottom:10px}
     .enc h1{margin:0;font-size:17px;color:#1a3a5c}.enc .sub{font-size:11px;color:#475569;margin-top:2px}
-    .ag{display:grid;grid-template-columns:repeat(4,1fr);gap:6px 14px;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:6px;padding:9px 12px;margin-bottom:12px}
+    .ag{display:grid;grid-template-columns:3fr 1fr;gap:6px 14px;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:6px;padding:9px 12px;margin-bottom:12px}
     .ag div span{display:block;font-size:9.5px;color:#64748b;text-transform:uppercase;letter-spacing:.4px}.ag div strong{font-size:12.5px}
     table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid #cbd5e1;padding:4px 6px!important}
     thead th{background:#e2e8f0!important;color:#0f172a!important}
@@ -12150,10 +12150,9 @@ function sgeImprimirSeccion(el){
     .pie{margin-top:14px;padding-top:6px;border-top:1px solid #cbd5e1;font-size:9.5px;color:#64748b;display:flex;justify-content:space-between}
     *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   </style></head><body>
-    <div class="enc"><div><h1>${esc(titulo)}</h1><div class="sub">Consejo General de Educación — Entre Ríos · ${esc(inst.nombre||'')}${inst.cue?' · CUE '+esc(inst.cue):''}</div></div>
+    <div class="enc"><div><h1>${esc(titulo)}</h1></div>
       <div class="sub" style="text-align:right">Emitido el ${hoy.toLocaleDateString('es-AR')} ${hoy.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'})}</div></div>
-    <div class="ag">${dato('Apellido y nombres',nombre)}${dato('D.N.I.',per.dni)}${dato('C.U.I.L.',per.cuil)}${dato('Legajo',per.legajo||per.nroLegajo)}
-      ${dato('Fecha de nacimiento',per.fechaNac?fmtDate(per.fechaNac):'')}${dato('Domicilio',per.domicilio)}${dato('Teléfono',per.telefono)}${dato('Email',per.email)}</div>
+    <div class="ag">${dato('Apellido y nombres',nombre)}${dato('D.N.I.',per.dni)}</div>
     ${c.innerHTML}
     <div class="pie"><span>SGE Secundaria — Sistema de Gestión Escolar</span><span>Powered by Cesar Danderfert</span></div>
   </body></html>`;
