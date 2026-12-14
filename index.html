@@ -5020,13 +5020,18 @@ function _filtrarDocentes(buscar,tab){
   }
   return data.slice().sort((a,b)=>_nombreDocente(a).localeCompare(_nombreDocente(b),'es'));
 }
+function _desigVigentesDoc(r){ return (DB.designaciones||[]).filter(d=>d.docenteId===r.id&&(d.estado==='activa'||d.estado==='licencia')); }
 function _tablaDocentesHTML(buscar,tab){
   const data=_filtrarDocentes(buscar,tab);
   const puedeEditar=currentUser.rol!=='secretario';
   const cols=[
     {key:'nombre',  label:'Docente', render:r=>`<div class="persona-celda"><div class="nom">${_nombreDocente(r)}</div><div class="sub">DNI ${r.dni||'—'}${r.email?` · ${r.email}`:''}</div></div>`},
-    {key:'cargo',   label:'Cargo / Materia', render:r=>`<div style="font-size:13px;font-weight:600;color:#334155">${r.cargo||'—'}</div><div style="font-size:11.5px;color:#64748b;max-width:240px">${r.materia||''}</div>`},
-    {key:'horas',   label:'Hs', render:r=>`<span style="font-weight:700">${r.horas||'—'}</span>`},
+    // Cargos y horas según las designaciones vigentes en la institución
+    // (un directivo que además tiene horas muestra ambas cosas).
+    {key:'cargo',   label:'Cargo / Materia', render:r=>{ const ds=_desigVigentesDoc(r);
+      if(!ds.length) return `<div style="font-size:13px;font-weight:600;color:#334155">${r.cargo||'—'}</div><div style="font-size:11.5px;color:#64748b;max-width:240px">${r.materia||''}</div>`;
+      return ds.map(d=>`<div style="margin-bottom:3px"><div style="font-size:13px;font-weight:600;color:#334155">${d.cargo||'—'}${d.horas?` <span style="font-size:11px;color:#0369a1;font-weight:700">· ${d.horas} hs</span>`:''}${d.estado==='licencia'?' <span class="badge badge-yellow" style="font-size:10px">Licencia</span>':''}</div><div style="font-size:11.5px;color:#64748b;max-width:260px">${[d.materia,d.curso].filter(Boolean).join(' · ')||`Plaza ${d.nroPlaza||'—'}`}</div></div>`).join(''); }},
+    {key:'horas',   label:'Hs', render:r=>{ const ds=_desigVigentesDoc(r); const t=ds.reduce((a,d)=>a+(Number(d.horas)||0),0); return `<span style="font-weight:700">${ds.length?(t||'—'):(r.horas||'—')}</span>`; }},
     {key:'otrosCargos', label:'Otros cargos', render:r=>{
       const partes=[];
       const prec=DB.preceptores.find(p=>p.docenteId===r.id&&p.estado==='activo');
