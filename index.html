@@ -2941,6 +2941,9 @@ function renderApp(){
 function navigate(sec){
   currentSection=sec;
   closeSidebar();
+  // Designaciones / plazas con fecha de baja o término cumplida → Baja
+  // (también las cargadas o aprobadas con fecha ya pasada).
+  try{ checkDesignacionesVencidas(); }catch(e){}
   const r=currentUser.rol;
   if(r!=='docente') academicoBannerHTML='';
   if(usuarioSinInstitucion()){ renderSinInstitucion(); return; }
@@ -5605,6 +5608,7 @@ function eliminarPlaza(id){
 }
 
 function openVerPlaza(id){
+  try{ checkDesignacionesVencidas(); }catch(e){}
   const p=DB.plazas.find(x=>x.id===id);
   if(!p) return;
   const hoy=new Date().toISOString().split('T')[0];
@@ -7307,6 +7311,7 @@ function ejecutarReintegro(desigSTFId){
 
 // ─── HISTORIAL DE PLAZA ───
 function verHistorialPlaza(nroPlaza, institucionId){
+  try{ checkDesignacionesVencidas(); }catch(e){}
   const data = (institucionId!=null && INST_DATA[institucionId]) ? INST_DATA[institucionId] : DB;
   // Todas las designaciones para esta plaza, orden cronológico (más antigua primero)
   // Las designaciones anuladas o rechazadas no forman parte del historial.
