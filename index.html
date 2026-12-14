@@ -12103,9 +12103,21 @@ function renderServiciosSageLegajo(personaId, persona, desigActivas, desigHistAr
 
     // Todos los servicios finalizados del agente (en todas las instituciones),
     // con el mismo formato agrupado que Servicios Actuales.
+    // Períodos consecutivos de la misma plaza (mismo cargo, situación y horas)
+    // se muestran como un solo servicio continuo, sin repetir la plaza.
+    const unirContinuos=items=>{
+      const sig=f=>{ const x=new Date(String(f).slice(0,10)+'T00:00:00'); x.setDate(x.getDate()+1); return x.toISOString().slice(0,10); };
+      const orden=items.slice().sort((a,b)=>String(a.desde||'').localeCompare(String(b.desde||''))), res=[];
+      orden.forEach(d=>{
+        const u=res.find(r=>r.nroPlaza===d.nroPlaza&&r.cargo===d.cargo&&r.caracter===d.caracter&&Number(r.horas||0)===Number(d.horas||0)&&r.hasta&&d.desde&&d.desde<=sig(r.hasta));
+        if(u){ if(!d.hasta||(u.hasta&&d.hasta>u.hasta)) u.hasta=d.hasta; u._periodos=(u._periodos||1)+1; }
+        else res.push({...d});
+      });
+      return res.sort((a,b)=>String(b.desde||'').localeCompare(String(a.desde||'')));
+    };
     const bloquesH=sgeServiciosFinalizadosLegajo(personaId, persona, origen, desigHist).map(blq=>({
       titulo:`${blq.inst&&blq.inst.nombre?blq.inst.nombre:'—'}${blq.inst&&blq.inst.tipo?' ('+blq.inst.tipo+')':''}`,
-      items:blq.items.map(d=>{ const pl=(blq.data.plazas||[]).find(p=>p.nroPlaza===d.nroPlaza);
+      items:unirContinuos(blq.items).map(d=>{ const pl=(blq.data.plazas||[]).find(p=>p.nroPlaza===d.nroPlaza);
         return {...d,_institucionId:blq.instId,nivel:(blq.inst&&blq.inst.nivel?blq.inst.nivel:'Secundario'),programa:`${String(blq.instId||1).padStart(2,'0')}-3`,turno:pl?pl.turno:(d.turno||'')}; })
     }));
     otrasFinal.forEach(oi=>bloquesH.push({titulo:oi.nombre||'—',items:[{id:0,nroPlaza:'—',cargo:oi.cargo,horas:oi.horas,materia:oi.materia,desde:oi.desde,hasta:oi.hasta,caracter:oi.caracter||'',nivel:'',programa:'',turno:''}]}));
