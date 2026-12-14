@@ -1420,12 +1420,14 @@ function tablaServiciosActualesSage(bloques, volverExpr, opts){
       return;
     }
     hayItems=true;
-    const porCargo={};
-    items.forEach(d=>{ (porCargo[d.cargo||'Sin cargo asignado']=porCargo[d.cargo||'Sin cargo asignado']||[]).push(d); });
+    // Un grupo por cargo Y plaza: dos plazas con el mismo cargo se ven separadas.
+    const porCargo={}, nombreGrupo={};
+    items.forEach(d=>{ const c=d.cargo||'Sin cargo asignado', k=c+'\u0001'+(d.nroPlaza||''); nombreGrupo[k]=c; (porCargo[k]=porCargo[k]||[]).push(d); });
     const cargos=Object.keys(porCargo);
     let subTotalHs=0;
-    cargos.forEach((cargoNombre,ci)=>{
-      const citems=porCargo[cargoNombre];
+    cargos.forEach((claveGrupo,ci)=>{
+      const cargoNombre=nombreGrupo[claveGrupo];
+      const citems=porCargo[claveGrupo];
       const colorCargo=coloresCargo[ci%coloresCargo.length];
       bodyRowsHTML+=`<tr><td colspan="12" style="padding:7px 10px;font-weight:800;color:${colorCargo};font-size:12.5px;background:#f8fafc;border-top:2px solid #e2e8f0">${cargoNombre.toUpperCase()}${citems[0]&&citems[0].nroPlaza?' - '+citems[0].nroPlaza:''}</td></tr>`;
       bodyRowsHTML+=`<tr><td colspan="12" style="padding:4px 10px;font-weight:700;color:#334155;font-size:12px">${cargoNombre.toUpperCase()}</td></tr>`;
