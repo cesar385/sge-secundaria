@@ -398,6 +398,24 @@
     .login-marca-movil .lm-tit{font-size:24px;font-weight:900;line-height:1.1}
     .login-marca-movil img{width:100%;max-width:230px;height:auto}
   }
+  /* Logo animado de la pantalla de ingreso (computadora) */
+  .sge-logo-anim{max-width:340px;margin:0 auto;text-align:center}
+  .sge-logo-anim img{display:block;width:100%;height:auto;margin:0 auto}
+  .sla-icono{position:relative;width:76%;margin:0 auto}
+  .sla-icono img{position:relative;z-index:1}
+  .sla-halo{position:absolute;inset:12% 10%;border-radius:50%;background:radial-gradient(circle,rgba(56,189,248,.45),rgba(99,102,241,.18) 45%,transparent 70%);filter:blur(18px);z-index:0}
+  .sla-texto{opacity:1}
+  @media (min-width:641px) and (prefers-reduced-motion:no-preference){
+    .sla-icono{animation:slaEntrada .9s cubic-bezier(.2,.8,.2,1) both, slaFlotar 5s ease-in-out 1s infinite}
+    .sla-icono img{animation:slaBrillo 5s ease-in-out 1s infinite}
+    .sla-halo{animation:slaHalo 5s ease-in-out 1s infinite}
+    .sla-texto{animation:slaTexto .9s ease-out .45s both}
+  }
+  @keyframes slaEntrada{from{opacity:0;transform:translateY(18px) scale(.86) rotate(-6deg)}to{opacity:1;transform:none}}
+  @keyframes slaFlotar{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-10px) rotate(1.5deg)}}
+  @keyframes slaBrillo{0%,100%{filter:drop-shadow(0 0 0 rgba(45,212,191,0)) saturate(1)}50%{filter:drop-shadow(0 0 14px rgba(45,212,191,.55)) saturate(1.15)}}
+  @keyframes slaHalo{0%,100%{opacity:.55;transform:scale(.92)}50%{opacity:1;transform:scale(1.08)}}
+  @keyframes slaTexto{from{opacity:0;transform:translateY(10px);letter-spacing:.2em}to{opacity:1;transform:none}}
   /* Pie de página de todo el sistema */
   .main-col{flex:1;display:flex;flex-direction:column;min-width:0;min-height:calc(100vh - 56px)}
   .main-col>.main-content{flex:1}
@@ -419,7 +437,10 @@
 <div id="login-screen">
   <div class="login-box">
     <div class="login-left">
-      <img src="img/sge-logo-completo.png" alt="SGE — Sistema de Gestión Escolar. Gestión integral de docentes, alumnos y familias" style="display:block;width:100%;max-width:340px;height:auto;margin:0 auto">
+      <div class="sge-logo-anim" role="img" aria-label="SGE — Sistema de Gestión Escolar. Gestión integral de docentes, alumnos y familias">
+        <div class="sla-icono"><span class="sla-halo"></span><img src="img/sge-logo-icono.png" alt=""></div>
+        <img class="sla-texto" src="img/sge-logo-texto.png" alt="">
+      </div>
       <div style="margin-top:28px">
         <div class="login-feature"><span style="font-size:22px">👩‍🏫</span><div><div style="font-size:13px;font-weight:700;color:rgba(255,255,255,0.9)">Docentes</div><div style="font-size:11px;color:rgba(255,255,255,0.5)">Licencias, designaciones, notas</div></div></div>
         <div class="login-feature"><span style="font-size:22px">🎓</span><div><div style="font-size:13px;font-weight:700;color:rgba(255,255,255,0.9)">Alumnos</div><div style="font-size:11px;color:rgba(255,255,255,0.5)">Asistencia, notas y libreta</div></div></div>
