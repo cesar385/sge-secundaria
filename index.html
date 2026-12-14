@@ -14951,8 +14951,8 @@ function luaAlumnosSinPreinsc(){
     && !conPre.has('id:'+a.id) && !(a.dni && conPre.has('dni:'+luaNorm(a.dni))));
 }
 // Pre-inscripciones: buscador, filtros por curso y estado, y paginación
-// (25 por página). Las casillas tildadas se recuerdan al cambiar de página.
-const LUA_PI_POR_PAGINA=25;
+// (10 por página). Las casillas tildadas se recuerdan al cambiar de página.
+const LUA_PI_POR_PAGINA=10;
 let _luaPiSel=new Set(), _luaPiF={q:'',curso:'',estado:'',pag:1};
 function luaPiFilas(){
   const filas=DB.preinscripciones.map(p=>{ const an=luaApeNom(p);
@@ -14981,7 +14981,7 @@ function luaPiListaHTML(){
   const todasPag=pag.length&&pag.every(f=>_luaPiSel.has(f.key));
   const rows=pag.map(f=>`<tr${f.sistema?' title="Alumno/a ya cargado/a en el sistema"':''}>
     <td><input type="checkbox" class="lua-pi" value="${f.key}"${_luaPiSel.has(f.key)?' checked':''} onchange="luaPiTildar(this)"></td>
-    <td>${f.id}</td><td style="white-space:nowrap">${luaEsc(f.dni)}</td><td>${luaEsc(f.ape)}</td><td>${luaEsc(f.nom)}</td>
+    <td>${f.id}</td><td style="white-space:nowrap">${luaEsc(f.dni)}</td><td style="white-space:nowrap">${luaEsc(f.ape)}</td><td style="white-space:nowrap">${luaEsc(f.nom)}</td>
     <td style="white-space:nowrap;font-size:12.5px">${luaEsc(f.curso)}</td><td>${f.anio}</td>
     <td style="font-weight:700;color:${col[f.estado]||'#334155'};white-space:nowrap">${f.estado}</td>
     <td>${f.asignado?'<span style="font-size:11px;color:#94a3b8" title="Ya asignado a un curso">—</span>':`<button class="btn btn-ghost btn-sm" onclick="${f.editar}" title="Editar pre-inscripción">✏️</button>`}</td></tr>`).join('');
