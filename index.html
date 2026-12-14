@@ -8,6 +8,9 @@
 <!-- Configuración del servidor (Supabase). Ver js/sge-config.js -->
 <script src="js/sge-config.js"></script>
 <title>SGE Secundaria — Sistema de Gestión Escolar</title>
+<link rel="icon" type="image/png" href="img/favicon-32.png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<meta name="theme-color" content="#0e1e2d">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f8fafc; min-height: 100vh; }
@@ -387,10 +390,13 @@
     .card-value{ font-size:20px; }
   }
   .login-marca-movil{display:none}
+  .topbar-logo{width:34px;height:34px;border-radius:8px;margin:0 8px 0 4px;flex-shrink:0}
+  @media (max-width:640px){ .topbar-logo{width:30px;height:30px;margin:0 6px 0 0} }
   @media (max-width:640px){
-    .login-marca-movil{display:block;background:linear-gradient(135deg,#1a3a5c,#0f2340);color:#fff;border-radius:12px;padding:14px 16px;margin:0 0 20px}
+    .login-marca-movil{display:flex;align-items:center;gap:12px;background:#0e1e2d;color:#fff;border-radius:12px;padding:14px 16px;margin:0 0 20px}
     .login-marca-movil .lm-sub{font-size:10.5px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:rgba(255,255,255,.6);margin-bottom:4px}
     .login-marca-movil .lm-tit{font-size:24px;font-weight:900;line-height:1.1}
+    .login-marca-movil img{width:52px;height:52px;border-radius:12px;flex-shrink:0}
   }
   /* Pie de página de todo el sistema */
   .main-col{flex:1;display:flex;flex-direction:column;min-width:0;min-height:calc(100vh - 56px)}
@@ -413,6 +419,7 @@
 <div id="login-screen">
   <div class="login-box">
     <div class="login-left">
+      <img src="img/sge-icono.png" alt="SGE" style="width:84px;height:84px;border-radius:18px;display:block;margin-bottom:16px;box-shadow:0 6px 20px rgba(0,0,0,.35)">
       <div style="font-size:12px;color:rgba(255,255,255,0.5);font-weight:700;text-transform:uppercase;letter-spacing:2px;margin-bottom:12px">Sistema de Gestión Escolar</div>
       <h1 style="font-size:34px;font-weight:900;color:#fff;line-height:1.2;margin-bottom:12px">SGE<br>Secundaria</h1>
       <p style="color:rgba(255,255,255,0.6);font-size:14px;line-height:1.7">Gestión integral de docentes, alumnos y familias. Módulos para licencias, designaciones, asistencias y calificaciones.</p>
@@ -423,7 +430,7 @@
       </div>
     </div>
     <div class="login-right">
-      <div class="login-marca-movil"><div class="lm-sub">Sistema de Gestión Escolar</div><div class="lm-tit">SGE Secundaria</div></div>
+      <div class="login-marca-movil"><img src="img/sge-icono.png" alt="SGE"><div><div class="lm-sub">Sistema de Gestión Escolar</div><div class="lm-tit">SGE Secundaria</div></div></div>
       <h2 style="font-size:24px;color:#1a3a5c;font-weight:800;margin-bottom:22px">Iniciar Sesión</h2>
       <div class="form-group">
         <label class="form-label">Usuario</label>
@@ -449,6 +456,7 @@
           <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
         </svg>
       </button>
+      <img src="img/sge-icono.png" alt="SGE" title="SGE Secundaria" class="topbar-logo">
       <div class="topbar-user">
         <div class="topbar-avatar" id="topbar-avatar"></div>
         <div><div class="topbar-name" id="topbar-name"></div><div class="topbar-rol" id="topbar-rol"></div></div>
