@@ -16605,12 +16605,24 @@ function luaCertificados(){
   return tabs+luaNota(sub==='constancia'?'Alumnos regulares: CURSANDO el actual ciclo lectivo en el establecimiento.':'Alumnos en estado EGRESADO: certificado de finalización de cursado.')
    +luaCard(sub==='constancia'?'Constancia de alumno regular':'Certificado de egreso',l.length?`<table><thead><tr><th>Documento</th><th>Alumno</th><th>Curso</th><th></th></tr></thead><tbody>${l.map(a=>`<tr><td>${luaEsc(a.dni||'')}</td><td>${luaEsc(a.nombre)}</td><td>${luaEsc(a.curso||'')}</td><td><button class="btn btn-primary btn-sm" onclick="luaCertificado(${a.id},'${sub==='constancia'?'constancia':'egreso'}')">🖨️ ${sub==='constancia'?'Constancia':'Certificado'}</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty-msg">No hay alumnos para este certificado.</div>');
 }
+// Qué terminó el/la egresado/a, según el tipo de curso: capacitación laboral,
+// formación profesional (con denominación, nivel y comisión) o nivel secundario.
+function luaTextoCursoEgreso(a,c){
+  c=c||{}; const nom=String(a.curso||c.nombre||'');
+  let tipo=c.tipoCurso||(/^\s*CL\s*-/.test(nom)?'capacitacion':/^\s*FP\s*-/.test(nom)?'formacion':(c.adultos||/^\s*A\s*-/.test(nom)?'adultos':'comun'));
+  const den=c.denominacion||(tipo==='capacitacion'||tipo==='formacion'?nom.replace(/^\s*(CL|FP)\s*-\s*/,'').split(' - ')[0]:'');
+  const extra=[c.nivelAdultos, c.comision?'Comisión '+c.comision:''].filter(Boolean).join(', ');
+  if(tipo==='capacitacion') return `y aprobado el <strong>Curso de Capacitación Laboral «${luaEsc(den)}»</strong>${extra?' ('+luaEsc(extra)+')':''}`;
+  if(tipo==='formacion') return `y aprobado el <strong>Curso de Formación Profesional «${luaEsc(den)}»</strong>${extra?' ('+luaEsc(extra)+')':''}`;
+  if(tipo==='adultos') return `el cursado del <strong>nivel secundario — modalidad Educación de Jóvenes y Adultos</strong>${nom?' ('+luaEsc(nom)+')':''}`;
+  return `el cursado del <strong>nivel secundario</strong>${nom?' ('+luaEsc(nom)+')':''}`;
+}
 function luaCertificado(id,tipo){
   const a=DB.alumnos.find(x=>x.id===id); if(!a) return; const inst=luaInstNombre(), m=luaMovActual(a); const c=DB.cursos.find(x=>x.nombre===a.curso)||{};
   const meses=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre']; const d=new Date();
   const fecha=`${inst.localidad}, ${d.getDate()} de ${meses[d.getMonth()]} de ${d.getFullYear()}`;
   const txt=tipo==='egreso'
-   ?`Se deja constancia que <strong>${luaEsc(a.nombre)}</strong>, DNI ${luaEsc(a.dni||'—')}, ha finalizado el cursado del nivel secundario en el establecimiento <strong>${luaEsc(inst.nombre)}</strong> (CUE ${luaEsc(inst.cue)}), en el ciclo lectivo ${m?m.anio:d.getFullYear()}, con estado de <strong>EGRESADO/A</strong>.`
+   ?`Se deja constancia que <strong>${luaEsc(a.nombre)}</strong>, DNI ${luaEsc(a.dni||'—')}, ha finalizado ${luaTextoCursoEgreso(a,c)} en el establecimiento <strong>${luaEsc(inst.nombre)}</strong> (CUE ${luaEsc(inst.cue)}), en el ciclo lectivo ${m?m.anio:d.getFullYear()}, con estado de <strong>EGRESADO/A</strong>.`
    :`Se deja constancia que <strong>${luaEsc(a.nombre)}</strong>, DNI ${luaEsc(a.dni||'—')}, es <strong>alumno/a regular</strong> de ${luaEsc(a.curso||'—')}${c.turno?', turno '+luaEsc(c.turno):''}, del establecimiento <strong>${luaEsc(inst.nombre)}</strong> (CUE ${luaEsc(inst.cue)}), en el ciclo lectivo ${d.getFullYear()}.`;
   luaImprimir(tipo==='egreso'?'Certificado de egreso':'Constancia de alumno regular',`<div style="max-width:700px;margin:40px auto;font-size:15px;line-height:1.8"><div style="text-align:center"><h2>PROVINCIA DE ENTRE RÍOS</h2><h3>CONSEJO GENERAL DE EDUCACIÓN</h3><h2 style="margin-top:30px;text-decoration:underline">${tipo==='egreso'?'CERTIFICADO DE EGRESO':'CONSTANCIA DE ALUMNO REGULAR'}</h2></div><p style="margin-top:40px;text-align:justify">${txt}</p><p>Se extiende la presente a pedido del/la interesado/a, para ser presentada ante quien corresponda.</p><p style="margin-top:30px">${fecha}</p><div style="margin-top:80px;display:flex;justify-content:space-around"><div style="border-top:1px solid #000;padding-top:6px;width:200px;text-align:center">Secretario/a</div><div style="border-top:1px solid #000;padding-top:6px;width:200px;text-align:center">Director/a</div></div></div>`);
 }
