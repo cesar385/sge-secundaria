@@ -47,11 +47,10 @@
     text-transform: uppercase; letter-spacing: 1px; }
   .sidebar-title  { font-size: 14px; font-weight: 800; color: #fff; margin-top: 3px; line-height: 1.3; }
   .sidebar-sub    { font-size: 11px; color: rgba(255,255,255,0.6); margin-top: 2px; }
-  .sidebar-group-label { display:flex; align-items:center; justify-content:space-between; width:100%;
-    padding: 12px 16px 6px 20px; font-size: 10px; font-weight: 700; background:none; border:none; cursor:pointer;
+  .sidebar-group-label { display:flex; align-items:center; justify-content:space-between; width:100%; box-sizing:border-box;
+    padding: 12px 16px 6px 20px; font-size: 10px; font-weight: 700; background:none; border:none; cursor:default;
     color: rgba(255,255,255,0.6); text-transform: uppercase; letter-spacing: 1px; text-align:left;
     border-top: 1px solid rgba(255,255,255,0.12); margin-top: 4px; }
-  .sidebar-group-label:hover { color:#fff; }
   .sidebar-group-label .flecha { font-size:9px; transition: transform .15s; opacity:.8 }
   .sidebar-group-label .cuenta { background:rgba(255,255,255,0.14); border-radius:9px; padding:1px 7px; font-size:9.5px; margin-left:auto; margin-right:8px; letter-spacing:0 }
   .sidebar-grupo.cerrado .sidebar-group-label .flecha { transform: rotate(-90deg); }
@@ -2993,7 +2992,6 @@ function sbFiltrar(q){
     let visibles=0;
     gr.querySelectorAll('.sidebar-btn').forEach(b=>{ const ok=!q||(b.dataset.txt||'').includes(q); b.style.display=ok?'':'none'; if(ok) visibles++; });
     gr.style.display=visibles?'':'none';
-    if(q) gr.classList.remove('cerrado'); else if(!gr.querySelector('.sidebar-btn.active')&&gr.dataset.grupo!==sbGrupoAbierto()) gr.classList.add('cerrado');
   });
 }
 function buildSidebar(color, topHTML, items, active){
@@ -3002,16 +3000,12 @@ function buildSidebar(color, topHTML, items, active){
   items.forEach(i=>{ if(!grouped[i.grupo]) grouped[i.grupo]=[]; grouped[i.grupo].push(i); });
   const groupLabels = {general:'General',docentes:'Gestión Docente',alumnos:'Gestión Alumnos',personal:'Mi Espacio',academico:'Académico'};
   const groupIcons = {general:'🏠',docentes:'👩‍🏫',alumnos:'🎓',personal:'👤',academico:'📚'};
-  // Menú en acordeón: sólo queda abierto un grupo a la vez (el de la pantalla
-  // actual o el último que abriste), así el panel no crece hacia abajo.
-  const grupos=Object.keys(grouped);
-  let abierto=(grupos.find(g=>grouped[g].some(it=>it.id===active)))||sbGrupoAbierto()||grupos[0];
-  if(!grupos.includes(abierto)) abierto=grupos[0];
+  // Todos los grupos a la vista (sin desplegables); la barra queda fija y con
+  // su propio desplazamiento.
   let nav='';
-  grupos.forEach(g=>{
-    const cerrado=g!==abierto;
-    nav+=`<div class="sidebar-grupo${cerrado?' cerrado':''}" data-grupo="${g}">
-      <button class="sidebar-group-label" onclick="sbToggleGrupo('${g}',this)" title="${groupLabels[g]||g}"><span class="txt">${groupIcons[g]?`<span class="gico">${groupIcons[g]}</span>`:''}${groupLabels[g]||g}</span><span class="cuenta">${grouped[g].length}</span><span class="flecha">▼</span></button>
+  Object.keys(grouped).forEach(g=>{
+    nav+=`<div class="sidebar-grupo" data-grupo="${g}">
+      <div class="sidebar-group-label" title="${groupLabels[g]||g}"><span class="txt">${groupIcons[g]?`<span class="gico">${groupIcons[g]}</span>`:''}${groupLabels[g]||g}</span></div>
       <div class="sidebar-items">${grouped[g].map(it=>`<button class="sidebar-btn${active===it.id?' active':''}" data-txt="${sbPlano(it.label).toLowerCase()}" onclick="navigate('${it.id}')" title="${sbPlano(it.label)}"><span class="ico">${it.icon}</span><span class="lbl">${sbTexto(it.label)}</span></button>`).join('')}</div>
     </div>`;
   });
