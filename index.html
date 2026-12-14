@@ -1216,8 +1216,12 @@ function badge(estado){
     tardanza:'<span class="badge badge-yellow">Tardanza</span>',
     inactivo:'<span class="badge badge-gray">Inactivo</span>',
     reintegrado:'<span class="badge badge-teal">Reintegrado</span>',
+    egresado:'<span class="badge badge-purple">Egresado</span>',
+    trasladado:'<span class="badge badge-gray">Trasladado</span>',
   };
-  return m[estado]||`<span class="badge badge-gray">${estado}</span>`;
+  // Cualquier otro estado: con la primera letra en mayúscula y «_» como espacio.
+  const txt=String(estado==null?'':estado).replace(/_/g,' ');
+  return m[estado]||`<span class="badge badge-gray">${txt.charAt(0).toUpperCase()+txt.slice(1)}</span>`;
 }
 
 // ─── REINTEGROS: detecta STF/Interino activos con fecha vencida ───
