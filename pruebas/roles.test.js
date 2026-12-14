@@ -201,6 +201,8 @@ E("(function(){const p={id:9990001,dni:'99000001'}; DB.docentes.push(p); DB.desi
 ok(E("_per.length===2&&_per[0][1]==='2021-02-28'&&_ag.años===1&&_ag.meses===9&&_ag.dias===28"),'antigüedad docente: suma los períodos de designación sin superponer ni contar anuladas');
 ok(E("JSON.stringify(calcAntig('2022-04-11','2026-12-10'))")==='{"años":4,"meses":7,"dias":30}','antigüedad: 11/04/2022 al 10/12/2026 = 4 años 7 meses 30 días');
 ok(E("JSON.stringify(sumarAntig({años:0,meses:0,dias:20},{años:0,meses:0,dias:15}))")==='{"años":0,"meses":1,"dias":5}','antigüedad: suma con meses de 30 días');
+E("(function(){const mc=document.querySelector('.main-content'); mc.innerHTML='<table><tbody>'+Array.from({length:15},(_,k)=>k%5===0?'<tr><td colspan=\"3\">Grupo '+k+'</td></tr>':'<tr><td>a</td><td>b</td><td>c</td></tr>').join('')+'</tbody></table>'; sgePaginarTablas(mc); window._tg=mc;})()");
+ok(E("_tg.querySelectorAll('.pg-oculta').length===0&&!_tg.querySelector('.sge-pager')"),'tablas agrupadas (Servicios): se ven completas, sin paginar');
 ok(E("[aduPct('0'),aduPct('95'),aduPct('77 %'),aduPct(''),aduPct('33%')].join('|')")==='0%|95%|77%||33%','la asistencia lleva el signo %');
 luaF={};
 E("luaF={bnC:'A - 1°UP8 - Noche'}");

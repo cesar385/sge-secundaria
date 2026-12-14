@@ -1334,6 +1334,9 @@ function sgePagEsElegible(t){
   if(t.closest('iframe,.lua-doc-prev,.doc-preview,[data-documento]')) return false;
   const tb=t.tBodies[0]; if(!tb) return false;
   if(tb.querySelector('input:not([type=checkbox]),select,textarea')) return false;
+  // Tablas agrupadas (filas de título con colspan, p. ej. Servicios del legajo):
+  // se muestran completas con desplazamiento, para no cortar los grupos.
+  if(tb.querySelector('td[colspan],th[colspan]')) return false;
   return true;
 }
 function sgePagFilas(t){ return [...t.tBodies[0].rows].filter(tr=>tr.style.display!=='none'); }
