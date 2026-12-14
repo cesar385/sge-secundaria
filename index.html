@@ -4788,6 +4788,17 @@ function checkDesignacionesVencidas(){
       }
     });
   });
+  // Plazas con fecha límite cumplida: también pasan a Baja.
+  conjuntos.forEach(data=>{
+    (data.plazas||[]).forEach(p=>{
+      if(p.estado!=='cerrada'&&p.tipoCierre==='fecha_limite'&&p.fechaCierre&&String(p.fechaCierre).slice(0,10)<hoy){
+        p.estado='cerrada'; p.bajaAutomatica=true; p.fechaBaja=String(p.fechaCierre).slice(0,10);
+        (p.historial=p.historial||[]).push({fecha:new Date().toISOString(),operacion:'BAJA AUTOMÁTICA',comentario:`Fecha de cierre cumplida (${fmtDate(p.fechaCierre)}): Activa → Baja.`,usuario:'Sistema'});
+        _logAuto(`Plaza ${p.nroPlaza} → Baja por fecha de cierre`);
+        cambios++;
+      }
+    });
+  });
   if(cambios){ try{ guardarEstado(); }catch(e){} }
   return cambios;
 }
@@ -5213,7 +5224,7 @@ const TIPO_CIERRE_BADGE = {
 const TURNOS = ['Mañana','Tarde','Noche','Rotativo'];
 
 function badgePlazaEstado(p){
-  if(p.estado==='cerrada') return '<span class="badge badge-red">Cerrada</span>';
+  if(p.estado==='cerrada') return `<span class="badge badge-red">${p.bajaAutomatica||(p.tipoCierre==='fecha_limite'&&p.fechaCierre)?'Baja':'Cerrada'}</span>`;
   const hoy=new Date().toISOString().split('T')[0];
   if(p.tipoCierre==='fecha_limite'&&p.fechaCierre&&p.fechaCierre<hoy)
     return '<span class="badge badge-red">Baja</span>';
