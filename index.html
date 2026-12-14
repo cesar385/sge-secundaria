@@ -7198,13 +7198,13 @@ function verHistorialPlaza(nroPlaza, institucionId){
               <tbody>
                 ${lics.map((l,li)=>`
                 <tr style="background:${li%2===0?'#fff':'#fafbfc'};border-bottom:1px solid #f1f5f9">
-                  <td style="padding:7px 12px;font-family:monospace;font-size:11px;color:#334155;font-weight:600">[SS: ${l.id.toString().padStart(8,'0')}]</td>
+                  <td style="padding:7px 12px;font-family:monospace;font-size:11px;color:#334155;font-weight:600">[SS: ${l.ss||l.id.toString().padStart(8,'0')}]</td>
                   <td style="padding:7px 12px;text-align:center;color:#334155">${fmtDate(l.desde)}</td>
                   <td style="padding:7px 12px;text-align:center;color:#334155">${fmtDate(l.hasta)}</td>
                   <td style="padding:7px 12px;color:#334155">${l.motivo||l.tipo}</td>
                   <td style="padding:7px 12px;font-size:11px;color:#6d28d9;font-weight:600">${l.nroExp||'—'}</td>
                   <td style="padding:7px 12px;text-align:center">${badge(l.estado)}</td>
-                  <td style="padding:7px 12px;text-align:center;color:#94a3b8;font-size:11px">${fmtDate(l.hasta||l.desde)}</td>
+                  <td style="padding:7px 12px;text-align:center;color:#94a3b8;font-size:11px">${l.fechaModif||fmtDate(l.hasta||l.desde)}</td>
                 </tr>`).join('')}
               </tbody>
             </table>
