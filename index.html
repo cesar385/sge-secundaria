@@ -47,15 +47,28 @@
     text-transform: uppercase; letter-spacing: 1px; }
   .sidebar-title  { font-size: 14px; font-weight: 800; color: #fff; margin-top: 3px; line-height: 1.3; }
   .sidebar-sub    { font-size: 11px; color: rgba(255,255,255,0.6); margin-top: 2px; }
-  .sidebar-group-label { padding: 14px 20px 6px; font-size: 10px; font-weight: 700;
-    color: rgba(255,255,255,0.55); text-transform: uppercase; letter-spacing: 1px;
-    border-top: 1px solid rgba(255,255,255,0.12); margin-top: 6px; }
-  .sidebar-group-label.first { border-top: none; margin-top: 0; padding-top: 10px; }
-  .sidebar-btn { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 20px;
-    background: none; border: none; color: #fff; text-align: left; cursor: pointer;
-    font-size: 13px; font-weight: 400; border-left: 3px solid transparent; transition: background 0.15s; }
-  .sidebar-btn:hover { background: rgba(255,255,255,0.09); }
-  .sidebar-btn.active { background: rgba(255,255,255,0.15); font-weight: 700; border-left: 3px solid #fff; }
+  .sidebar-group-label { display:flex; align-items:center; justify-content:space-between; width:100%;
+    padding: 12px 16px 6px 20px; font-size: 10px; font-weight: 700; background:none; border:none; cursor:pointer;
+    color: rgba(255,255,255,0.6); text-transform: uppercase; letter-spacing: 1px; text-align:left;
+    border-top: 1px solid rgba(255,255,255,0.12); margin-top: 4px; }
+  .sidebar-group-label:hover { color:#fff; }
+  .sidebar-group-label .flecha { font-size:9px; transition: transform .15s; opacity:.8 }
+  .sidebar-group-label .cuenta { background:rgba(255,255,255,0.14); border-radius:9px; padding:1px 7px; font-size:9.5px; margin-left:auto; margin-right:8px; letter-spacing:0 }
+  .sidebar-grupo.cerrado .sidebar-group-label .flecha { transform: rotate(-90deg); }
+  .sidebar-grupo.cerrado .sidebar-items { display:none; }
+  .sidebar-grupo:first-child .sidebar-group-label { border-top: none; margin-top: 0; padding-top: 8px; }
+  .sidebar-btn { display: flex; align-items: center; gap: 9px; width: calc(100% - 12px); margin: 1px 6px; padding: 7px 12px;
+    background: none; border: none; border-radius: 8px; color: rgba(255,255,255,0.92); text-align: left; cursor: pointer;
+    font-size: 13px; font-weight: 500; line-height: 1.25; border-left: 3px solid transparent; transition: background 0.15s; }
+  .sidebar-btn .ico { width:20px; text-align:center; flex-shrink:0; font-size:14px }
+  .sidebar-btn:hover { background: rgba(255,255,255,0.10); color:#fff; }
+  .sidebar-btn.active { background: rgba(255,255,255,0.20); color:#fff; font-weight: 700; border-left: 3px solid #fff; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.08); }
+  .sidebar-buscar { margin: 10px 12px 2px; position:relative }
+  .sidebar-buscar input { width:100%; box-sizing:border-box; background:rgba(255,255,255,0.12); border:1px solid rgba(255,255,255,0.18);
+    color:#fff; border-radius:8px; padding:7px 10px 7px 28px; font-size:12.5px; outline:none }
+  .sidebar-buscar input::placeholder { color:rgba(255,255,255,0.6) }
+  .sidebar-buscar input:focus { background:rgba(255,255,255,0.2); border-color:rgba(255,255,255,0.45) }
+  .sidebar-buscar span { position:absolute; left:9px; top:50%; transform:translateY(-50%); font-size:12px; opacity:.75 }
   .sidebar-btn .icon { font-size: 16px; min-width: 20px; text-align: center; }
 
   /* ── CARDS ──────────────────────────────── */
@@ -2841,23 +2854,52 @@ function buildLayout(sidebarHTML, contentHTML){
       <main class="main-content">${contentHTML}</main>
     </div>`;
 }
+// Etiquetas del menú en mayúsculas («CARGAR TRAMITE») → «Cargar trámite».
+function sbTexto(t){
+  t=String(t||'');
+  if(t.length<6||t!==t.toUpperCase()||!/[A-ZÁÉÍÓÚÑ]{4}/.test(t)) return t;
+  const acentos={TRAMITE:'trámite',TRAMITES:'trámites',GESTION:'gestión',INSCRIPCION:'inscripción',CALIFICACION:'calificación'};
+  const r=t.split(/(\s+)/).map(w=>{ const k=w.replace(/[^A-ZÁÉÍÓÚÑ]/g,''); return acentos[k]?w.replace(k,acentos[k]):(/^[A-ZÁÉÍÓÚÑ]{2,4}$/.test(k)&&w===k&&['POF','PON','POI','DNI','CUE','LUA','DDJJ'].includes(k)?w:w.toLowerCase()); }).join('');
+  return r.charAt(0).toUpperCase()+r.slice(1);
+}
+function sbPlano(t){ return sbTexto(String(t||'').replace(/<[^>]*>/g,' ')).replace(/\s+/g,' ').replace(/"/g,'').trim(); }
+function sbGruposCerrados(){ try{ return JSON.parse(localStorage.getItem('sge_menu_cerrados')||'[]'); }catch(e){ return []; } }
+function sbToggleGrupo(g,btn){
+  const cont=btn&&btn.closest('.sidebar-grupo'); if(!cont) return;
+  cont.classList.toggle('cerrado');
+  let l=sbGruposCerrados().filter(x=>x!==g); if(cont.classList.contains('cerrado')) l.push(g);
+  try{ localStorage.setItem('sge_menu_cerrados',JSON.stringify(l)); }catch(e){}
+}
+function sbFiltrar(q){
+  q=String(q||'').toLowerCase().trim();
+  document.querySelectorAll('.sidebar .sidebar-grupo').forEach(gr=>{
+    let visibles=0;
+    gr.querySelectorAll('.sidebar-btn').forEach(b=>{ const ok=!q||(b.dataset.txt||'').includes(q); b.style.display=ok?'':'none'; if(ok) visibles++; });
+    gr.style.display=visibles?'':'none';
+    if(q) gr.classList.remove('cerrado'); else if(sbGruposCerrados().includes(gr.dataset.grupo)&&!gr.querySelector('.sidebar-btn.active')) gr.classList.add('cerrado');
+  });
+}
 function buildSidebar(color, topHTML, items, active){
   window._navIdsActual=items.map(i=>i.id);
   const grouped = {};
   items.forEach(i=>{ if(!grouped[i.grupo]) grouped[i.grupo]=[]; grouped[i.grupo].push(i); });
   const groupLabels = {general:'General',docentes:'Gestión Docente',alumnos:'Gestión Alumnos',personal:'Mi Espacio',academico:'Académico'};
+  // Grupos plegables (se recuerda cuáles cerraste; el del ítem activo siempre
+  // queda abierto) y buscador cuando el menú es largo.
+  const cerrados=sbGruposCerrados();
   let nav='';
-  let esPrimero=true;
   Object.keys(grouped).forEach(g=>{
-    nav+=`<div class="sidebar-group-label${esPrimero?' first':''}">${groupLabels[g]||g}</div>`;
-    esPrimero=false;
-    grouped[g].forEach(it=>{
-      nav+=`<button class="sidebar-btn${active===it.id?' active':''}" onclick="navigate('${it.id}')">${it.icon} ${it.label}</button>`;
-    });
+    const tieneActivo=grouped[g].some(it=>it.id===active);
+    const cerrado=cerrados.includes(g)&&!tieneActivo;
+    nav+=`<div class="sidebar-grupo${cerrado?' cerrado':''}" data-grupo="${g}">
+      <button class="sidebar-group-label" onclick="sbToggleGrupo('${g}',this)" title="Mostrar / ocultar">${groupLabels[g]||g}<span class="cuenta">${grouped[g].length}</span><span class="flecha">▼</span></button>
+      <div class="sidebar-items">${grouped[g].map(it=>`<button class="sidebar-btn${active===it.id?' active':''}" data-txt="${sbPlano(it.label).toLowerCase()}" onclick="navigate('${it.id}')" title="${sbPlano(it.label)}"><span class="ico">${it.icon}</span><span>${sbTexto(it.label)}</span></button>`).join('')}</div>
+    </div>`;
   });
+  const buscador=items.length>10?`<div class="sidebar-buscar"><span>🔍</span><input type="search" placeholder="Buscar en el menú…" oninput="sbFiltrar(this.value)"></div>`:'';
   return `<div style="background:${color};min-height:100%;color:#fff">
     <div class="sidebar-header" style="border-bottom:1px solid rgba(255,255,255,0.1)">${topHTML}</div>
-    <nav style="padding:12px 0">${nav}</nav></div>`;
+    ${buscador}<nav style="padding:8px 0 16px">${nav}</nav></div>`;
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -3386,7 +3428,7 @@ function renderDirector(sec){
   ];
   const top=`<div class="sidebar-label">Portal Dirección</div>
     <div class="sidebar-title">${currentUser.nombre}</div>
-    <div class="sidebar-sub">Ciclo Lectivo 2025</div>
+    <div class="sidebar-sub">Ciclo Lectivo ${new Date().getFullYear()}</div>
     ${instChip(getInstUser())}`;
   const sidebar=buildSidebar('#4c1d95',top,items,sec);
   let content='';
@@ -3444,7 +3486,7 @@ function renderSecretario(sec){
   ];
   const top=`<div class="sidebar-label">Portal Secretaría</div>
     <div class="sidebar-title">${currentUser.nombre}</div>
-    <div class="sidebar-sub">Ciclo Lectivo 2025</div>
+    <div class="sidebar-sub">Ciclo Lectivo ${new Date().getFullYear()}</div>
     ${instChip(getInstUser())}`;
   const sidebar=buildSidebar('#b45309',top,items,sec);
   let content='';
