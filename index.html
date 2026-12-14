@@ -8415,24 +8415,33 @@ function saveAltaAlumno(){
 
 // ─── CURSOS ───
 function renderCursos(){
+  // Tarjetas con las acciones arriba (siempre a la vista) y la lista de alumnos
+  // resumida para que las tarjetas no se estiren.
+  const MAX_TAGS=8;
   const cards=DB.cursos.map(c=>{
-    const alus=DB.alumnos.filter(a=>a.curso===c.nombre);
-    const tags=alus.map(a=>`<span class="badge badge-purple" style="margin:2px">${a.nombre}</span>`).join('') || '<span style="color:#94a3b8;font-size:12px">Sin alumnos</span>';
+    const alus=DB.alumnos.filter(a=>a.curso===c.nombre).sort((x,y)=>String(x.nombre||'').localeCompare(String(y.nombre||''),'es'));
+    const abierto=!!(window._cursosAbiertos&&window._cursosAbiertos[c.id]);
+    const visibles=abierto?alus:alus.slice(0,MAX_TAGS);
+    const tags=visibles.map(a=>`<span class="badge badge-purple" style="margin:2px">${a.nombre}</span>`).join('')
+      +(alus.length>MAX_TAGS?`<button class="btn btn-ghost btn-sm" style="margin:2px;padding:2px 8px;font-size:11px" onclick="(window._cursosAbiertos=window._cursosAbiertos||{})[${c.id}]=${!abierto};navigate('cursos')">${abierto?'Ver menos':`+${alus.length-MAX_TAGS} más`}</button>`:'')
+      || '<span style="color:#94a3b8;font-size:12px">Sin alumnos</span>';
     const baja=c.estado==='baja';
     return `<div class="curso-card" style="${baja?'opacity:.7;border:1.5px dashed #cbd5e1':''}">
-      <div style="font-size:22px;font-weight:800;color:#3a1a5c">${c.nombre}${baja?' <span class="badge badge-red" style="font-size:10px;vertical-align:middle">BAJA</span>':''}</div>
-      <div style="font-size:13px;color:#64748b;margin-bottom:12px">${TIPO_CURSO_ETQ[tipoDeCurso(c)]?`<span class="badge badge-teal" style="margin-right:6px">${TIPO_CURSO_ETQ[tipoDeCurso(c)]}</span>`:''}Turno ${c.turno}${c.nivelAdultos?' · '+c.nivelAdultos:''}${c.anioCohorte?' · Cohorte '+c.anioCohorte:''}</div>
-      <div style="font-size:13px;color:#334155;margin-bottom:10px">🎓 <strong>Alumnos:</strong> ${alus.length}</div>
-      <div>${tags}</div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid #e2e8f0">
-        <button class="btn btn-ghost btn-sm" onclick="modificarCurso(${c.id})">✏️ Modificar</button>
-        <button class="btn btn-ghost btn-sm" onclick="bajaCurso(${c.id})">${baja?'↩️ Reactivar':'⏸️ Dar de baja'}</button>
-        <button class="btn btn-danger btn-sm" onclick="eliminarCurso(${c.id})">🗑️ Eliminar</button>
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+        <div style="font-size:20px;font-weight:800;color:#3a1a5c;line-height:1.2">${c.nombre}${baja?' <span class="badge badge-red" style="font-size:10px;vertical-align:middle">BAJA</span>':''}</div>
+        <div style="display:flex;gap:4px;flex-shrink:0">
+          <button class="btn btn-ghost btn-sm" onclick="modificarCurso(${c.id})" title="Modificar">✏️</button>
+          <button class="btn btn-ghost btn-sm" onclick="bajaCurso(${c.id})" title="${baja?'Reactivar':'Dar de baja'}">${baja?'↩️':'⏸️'}</button>
+          <button class="btn btn-danger btn-sm" onclick="eliminarCurso(${c.id})" title="Eliminar curso">🗑️</button>
+        </div>
       </div>
+      <div style="font-size:13px;color:#64748b;margin:6px 0 10px">${TIPO_CURSO_ETQ[tipoDeCurso(c)]?`<span class="badge badge-teal" style="margin-right:6px">${TIPO_CURSO_ETQ[tipoDeCurso(c)]}</span>`:''}Turno ${c.turno}${c.nivelAdultos?' · '+c.nivelAdultos:''}${c.anioCohorte?' · Cohorte '+c.anioCohorte:''}</div>
+      <div style="font-size:13px;color:#334155;margin-bottom:8px">🎓 <strong>Alumnos:</strong> ${alus.length}</div>
+      <div>${tags}</div>
     </div>`;
   }).join('');
   return `${sectionHeader('Armado de Cursos',`<button class="btn btn-success" onclick="openNuevoCurso()">+ Nuevo Curso</button>`)}
-    <div class="curso-grid">${cards}</div>`;
+    <div class="curso-grid">${cards||'<div class="empty-msg">No hay cursos. Creá uno con «+ Nuevo Curso».</div>'}</div>`;
 }
 // Tipos de curso. Capacitación laboral y Formación profesional son cursos de
 // adultos: se califican con el Cuadro de Calificación por módulos.
@@ -8558,8 +8567,15 @@ function confirmarBajaCurso(id){
 function eliminarCurso(id){
   const c=DB.cursos.find(x=>x.id===id); if(!c) return;
   const n=DB.alumnos.filter(a=>a.curso===c.nombre).length;
+  const activos=DB.alumnos.filter(a=>a.curso===c.nombre&&a.estado==='activo').length;
+  if(n&&!activos){
+    showModal('Eliminar curso',`<div style="font-size:14px;color:#334155;margin-bottom:10px">¿Eliminar definitivamente el curso <strong>${c.nombre}</strong>?</div>
+      <div class="alert-warning" style="margin-bottom:14px">Tiene ${n} alumno(s) que ya no están activos (egresados, bajas o inactivos). Sus legajos, notas y cuadros de calificación se conservan con el nombre del curso.</div>
+      <div class="form-actions"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-danger" onclick="confirmarEliminarCurso(${id})">Eliminar curso</button></div>`);
+    return;
+  }
   if(n){
-    showModal('No se puede eliminar',`<div class="alert-warning" style="margin-bottom:14px">El curso <strong>${c.nombre}</strong> tiene ${n} alumno(s) asignado(s). Pasalos a otro curso (Operaciones con Alumnos → Cambio de división) o dá de baja el curso.</div>
+    showModal('No se puede eliminar',`<div class="alert-warning" style="margin-bottom:14px">El curso <strong>${c.nombre}</strong> tiene ${activos} alumno(s) activo(s). Pasalos a otro curso (Operaciones con Alumnos → Cambio de división) o dá de baja el curso.</div>
       <div class="form-actions"><button class="btn btn-ghost" onclick="closeModal()">Cerrar</button><button class="btn btn-primary" onclick="closeModal();bajaCurso(${id})">Dar de baja el curso</button></div>`);
     return;
   }
