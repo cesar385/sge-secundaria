@@ -87,6 +87,12 @@
   .badge-yellow { background: #fef9c3; color: #854d0e; }
   .badge-blue   { background: #dbeafe; color: #1e40af; }
   .badge-gray   { background: #f1f5f9; color: #475569; }
+  .pg-oculta{display:none!important}
+  .sge-pager{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 4px 2px;font-size:12px;color:#64748b}
+  .sge-pager-nav{display:flex;align-items:center;gap:5px}
+  .sge-pager-pag{font-weight:700;color:#334155;padding:0 6px;font-size:12.5px}
+  .sge-pager select{width:auto;padding:4px 8px;font-size:12px;margin-left:6px}
+  @media print{.pg-oculta{display:table-row!important}.sge-pager{display:none!important}}
   .badge-purple { background: #ede9fe; color: #6d28d9; }
   .badge-teal   { background: #ccfbf1; color: #0f766e; }
   .badge-orange { background: #ffedd5; color: #9a3412; }
@@ -1283,6 +1289,63 @@ function tableHTML(columns,rows,emptyMsg='Sin registros',rowAttrs=null){
   return `<div style="overflow-x:auto"><table><thead><tr>${columns.map(c=>`<th>${c.label}</th>`).join('')}</tr></thead>
     <tbody>${rows.map(r=>`<tr${rowAttrs?' '+rowAttrs(r):''}>${columns.map(c=>`<td>${c.render?c.render(r):(r[c.key]||'—')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
+
+// ── Paginación automática de TODAS las listas ─────────────────────────────
+// Cualquier tabla con más de 10 filas se muestra de a 10 (o de a 5, a
+// elección) con botones de página. No se aplica a planillas de carga (con
+// campos para completar), a documentos para imprimir ni a tablas marcadas
+// con la clase «no-pag». Es compatible con los filtros por columna.
+const SGE_PAG_TAMANOS=[5,10];
+let _sgePagTam=(()=>{ try{ const v=parseInt(localStorage.getItem('sge_pag_tam')); return SGE_PAG_TAMANOS.includes(v)?v:10; }catch(e){ return 10; } })();
+function sgePagEsElegible(t){
+  if(!t||t.classList.contains('no-pag')||t.closest('.no-pag,.cc,.doc-print,.lua-doc,#lua-pi-lista,#lista-alumnos,.sidebar')) return false;
+  if(!t.closest('.main-content,#modal-container')) return false;
+  if(t.closest('iframe,.lua-doc-prev,.doc-preview,[data-documento]')) return false;
+  const tb=t.tBodies[0]; if(!tb) return false;
+  if(tb.querySelector('input:not([type=checkbox]),select,textarea')) return false;
+  return true;
+}
+function sgePagFilas(t){ return [...t.tBodies[0].rows].filter(tr=>tr.style.display!=='none'); }
+function sgePagAplicar(t){
+  const filas=sgePagFilas(t), total=filas.length, tam=_sgePagTam;
+  [...t.tBodies[0].rows].forEach(tr=>tr.classList.remove('pg-oculta'));
+  let pager=t._sgePager;
+  if(total<=SGE_PAG_TAMANOS[SGE_PAG_TAMANOS.length-1]&&total<=tam){ if(pager) pager.style.display='none'; return; }
+  const paginas=Math.max(1,Math.ceil(total/tam));
+  let pag=Math.min(Math.max(1,t._sgePag||1),paginas); t._sgePag=pag;
+  filas.forEach((tr,i)=>{ if(i<(pag-1)*tam||i>=pag*tam) tr.classList.add('pg-oculta'); });
+  if(!pager){
+    pager=document.createElement('div'); pager.className='sge-pager';
+    const ancla=(t.parentElement&&t.parentElement.children.length===1&&/auto|scroll/.test(getComputedStyle(t.parentElement).overflowX))?t.parentElement:t;
+    ancla.insertAdjacentElement('afterend',pager); t._sgePager=pager;
+    pager.addEventListener('click',e=>{ const b=e.target.closest('button[data-p]'); if(!b||b.disabled) return; t._sgePag=parseInt(b.dataset.p); sgePagAplicar(t); });
+    pager.addEventListener('change',e=>{ if(e.target.matches('select')){ _sgePagTam=parseInt(e.target.value); try{ localStorage.setItem('sge_pag_tam',_sgePagTam); }catch(_){} t._sgePag=1; document.querySelectorAll('table').forEach(x=>{ if(x._sgePager) sgePagAplicar(x); }); } });
+  }
+  pager.style.display='';
+  const ini=(pag-1)*tam+1, fin=Math.min(pag*tam,total);
+  const b=(l,n,d)=>`<button type="button" class="btn btn-ghost btn-sm" data-p="${n}"${d?' disabled':''}>${l}</button>`;
+  pager.innerHTML=`<span class="sge-pager-info">Mostrando ${ini}–${fin} de ${total}</span>
+    <span class="sge-pager-nav">${b('«',1,pag===1)}${b('‹',pag-1,pag===1)}<span class="sge-pager-pag">Página ${pag} de ${paginas}</span>${b('›',pag+1,pag===paginas)}${b('»',paginas,pag===paginas)}
+    <select class="form-input" title="Filas por página">${SGE_PAG_TAMANOS.map(n=>`<option value="${n}"${n===tam?' selected':''}>${n} por página</option>`).join('')}</select></span>`;
+}
+function sgePaginarTablas(raiz){
+  (raiz||document).querySelectorAll('table').forEach(t=>{
+    if(t._sgePagListo||!sgePagEsElegible(t)) return;
+    t._sgePagListo=true; t._sgePag=1;
+    // Si la tabla tiene filtros por columna, se vuelve a paginar al filtrar.
+    t.addEventListener('input',()=>setTimeout(()=>{ t._sgePag=1; sgePagAplicar(t); },0));
+    sgePagAplicar(t);
+  });
+}
+(function(){
+  let pendiente=false;
+  const correr=()=>{ pendiente=false; try{ sgePaginarTablas(document); }catch(e){ console.warn('Paginación:',e); } };
+  const iniciar=()=>{
+    new MutationObserver(()=>{ if(!pendiente){ pendiente=true; (window.requestAnimationFrame||setTimeout)(correr); } }).observe(document.body,{childList:true,subtree:true});
+    correr();
+  };
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',iniciar); else iniciar();
+})();
 
 // ── Tabla "Servicios Actuales" estilo SAGE (grupo Institución › Cargo ›
 // Situación de Revista › Servicio) — compartida entre el Legajo Admin y las
