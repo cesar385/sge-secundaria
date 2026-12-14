@@ -178,6 +178,11 @@ E("_aluF={tab:'activo',curso:'9°Z - Mañana',q:'',pag:1}; window._ha=renderAlum
 ok(E("(_ha.match(/ZZ PRUEBA/g)||[]).length")===25&&E("_ha.includes('Página 1 de 3')"),'alumnos: paginación de 25 por página');
 E("aluBuscar('500000'+'59')"); ok(E("_tablaAlumnosHTML().includes('ZZ PRUEBA 59')&&!_tablaAlumnosHTML().includes('ZZ PRUEBA 01')"),'alumnos: búsqueda por DNI');
 E("DB.alumnos=DB.alumnos.filter(a=>!(a.id>=7770000&&a.id<7770060)); _aluF={tab:'activo',curso:'',q:'',pag:1};");
+E("(function(){for(let k=0;k<40;k++) DB.preinscripciones.push({id:8880000+k,dni:'600000'+k,apellido:'YY',nombre:'Pi '+k,curso:'1°A - Mañana',anio:luaAnio(),estado:'En espera'});})()");
+E("_luaPiF={q:'',curso:'',estado:'En espera',pag:1}; window._hp=luaPreinsc();");
+ok(E("_hp.includes('Página 1 de')&&(_hp.match(/class=\"lua-pi\"/g)||[]).length===25"),'pre-inscripciones: 25 por página');
+E("_luaPiSel.add('8880039'); _luaPiF.pag=1;"); ok(E("luaPiIds().some(x=>x.id===8880039)"),'pre-inscripciones: lo tildado en otra página se recuerda');
+E("_luaPiSel.clear(); DB.preinscripciones=DB.preinscripciones.filter(p=>!(p.id>=8880000&&p.id<8880040)); _luaPiF={q:'',curso:'',estado:'',pag:1};");
 ok(E("[aduPct('0'),aduPct('95'),aduPct('77 %'),aduPct(''),aduPct('33%')].join('|')")==='0%|95%|77%||33%','la asistencia lleva el signo %');
 luaF={};
 E("luaF={bnC:'A - 1°UP8 - Noche'}");
