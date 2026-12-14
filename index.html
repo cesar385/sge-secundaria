@@ -2863,12 +2863,12 @@ function sbTexto(t){
   return r.charAt(0).toUpperCase()+r.slice(1);
 }
 function sbPlano(t){ return sbTexto(String(t||'').replace(/<[^>]*>/g,' ')).replace(/\s+/g,' ').replace(/"/g,'').trim(); }
-function sbGruposCerrados(){ try{ return JSON.parse(localStorage.getItem('sge_menu_cerrados')||'[]'); }catch(e){ return []; } }
+function sbGrupoAbierto(){ try{ return localStorage.getItem('sge_menu_abierto')||''; }catch(e){ return ''; } }
 function sbToggleGrupo(g,btn){
   const cont=btn&&btn.closest('.sidebar-grupo'); if(!cont) return;
-  cont.classList.toggle('cerrado');
-  let l=sbGruposCerrados().filter(x=>x!==g); if(cont.classList.contains('cerrado')) l.push(g);
-  try{ localStorage.setItem('sge_menu_cerrados',JSON.stringify(l)); }catch(e){}
+  const abrir=cont.classList.contains('cerrado');
+  document.querySelectorAll('.sidebar .sidebar-grupo').forEach(x=>x.classList.add('cerrado'));
+  if(abrir){ cont.classList.remove('cerrado'); try{ localStorage.setItem('sge_menu_abierto',g); }catch(e){} }
 }
 function sbFiltrar(q){
   q=String(q||'').toLowerCase().trim();
@@ -2876,7 +2876,7 @@ function sbFiltrar(q){
     let visibles=0;
     gr.querySelectorAll('.sidebar-btn').forEach(b=>{ const ok=!q||(b.dataset.txt||'').includes(q); b.style.display=ok?'':'none'; if(ok) visibles++; });
     gr.style.display=visibles?'':'none';
-    if(q) gr.classList.remove('cerrado'); else if(sbGruposCerrados().includes(gr.dataset.grupo)&&!gr.querySelector('.sidebar-btn.active')) gr.classList.add('cerrado');
+    if(q) gr.classList.remove('cerrado'); else if(!gr.querySelector('.sidebar-btn.active')&&gr.dataset.grupo!==sbGrupoAbierto()) gr.classList.add('cerrado');
   });
 }
 function buildSidebar(color, topHTML, items, active){
@@ -2884,13 +2884,14 @@ function buildSidebar(color, topHTML, items, active){
   const grouped = {};
   items.forEach(i=>{ if(!grouped[i.grupo]) grouped[i.grupo]=[]; grouped[i.grupo].push(i); });
   const groupLabels = {general:'General',docentes:'Gestión Docente',alumnos:'Gestión Alumnos',personal:'Mi Espacio',academico:'Académico'};
-  // Grupos plegables (se recuerda cuáles cerraste; el del ítem activo siempre
-  // queda abierto) y buscador cuando el menú es largo.
-  const cerrados=sbGruposCerrados();
+  // Menú en acordeón: sólo queda abierto un grupo a la vez (el de la pantalla
+  // actual o el último que abriste), así el panel no crece hacia abajo.
+  const grupos=Object.keys(grouped);
+  let abierto=(grupos.find(g=>grouped[g].some(it=>it.id===active)))||sbGrupoAbierto()||grupos[0];
+  if(!grupos.includes(abierto)) abierto=grupos[0];
   let nav='';
-  Object.keys(grouped).forEach(g=>{
-    const tieneActivo=grouped[g].some(it=>it.id===active);
-    const cerrado=cerrados.includes(g)&&!tieneActivo;
+  grupos.forEach(g=>{
+    const cerrado=g!==abierto;
     nav+=`<div class="sidebar-grupo${cerrado?' cerrado':''}" data-grupo="${g}">
       <button class="sidebar-group-label" onclick="sbToggleGrupo('${g}',this)" title="Mostrar / ocultar">${groupLabels[g]||g}<span class="cuenta">${grouped[g].length}</span><span class="flecha">▼</span></button>
       <div class="sidebar-items">${grouped[g].map(it=>`<button class="sidebar-btn${active===it.id?' active':''}" data-txt="${sbPlano(it.label).toLowerCase()}" onclick="navigate('${it.id}')" title="${sbPlano(it.label)}"><span class="ico">${it.icon}</span><span>${sbTexto(it.label)}</span></button>`).join('')}</div>
