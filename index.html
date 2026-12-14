@@ -5183,7 +5183,7 @@ function badgePlazaEstado(p){
   if(p.estado==='cerrada') return '<span class="badge badge-red">Cerrada</span>';
   const hoy=new Date().toISOString().split('T')[0];
   if(p.tipoCierre==='fecha_limite'&&p.fechaCierre&&p.fechaCierre<hoy)
-    return '<span class="badge badge-red">Vencida</span>';
+    return '<span class="badge badge-red">Baja</span>';
   if(p.tipoCierre==='fecha_limite'&&p.fechaCierre){
     const dias=Math.ceil((new Date(p.fechaCierre)-new Date())/(1000*60*60*24));
     if(dias<=30) return `<span class="badge badge-yellow">Vence en ${dias}d</span>`;
@@ -5357,7 +5357,7 @@ function renderPlazas(filtro='activas'){
   const tabLabels={activas:'Activas',cerradas:'Cerradas',todas:'Todas'};
   const tabsHTML=Object.keys(tabLabels).map(t=>`<button class="tab-btn${filtro===t?' active':''}" onclick="renderPlazasFiltro('${t}')">${tabLabels[t]}<span class="cnt">${conteo[t]}</span></button>`).join('');
   const alertaVencidas=vencidas?`<div class="alert-warning" style="margin-bottom:14px">
-    ⚠️ <strong>${vencidas} plaza${vencidas>1?'s':''} con fecha límite vencida</strong> y estado activo. Revisalas y cerrá las que correspondan.</div>`:'';
+    ⚠️ <strong>${vencidas} plaza${vencidas>1?'s':''} en Baja</strong> (fecha límite cumplida) y estado activo. Revisalas y cerrá las que correspondan.</div>`:'';
   const puedeGestionar=canManagePlazas();
   const btnHeader = puedeGestionar
     ? `<button class="btn btn-success" onclick="openNuevaPlaza()">+ Nueva Plaza</button>`
@@ -5373,7 +5373,7 @@ function renderPlazas(filtro='activas'){
       ${cardHTML('Plazas Activas',activas,'🏛️','#1a3a5c')}
       ${cardHTML('Cerradas',cerradas,'🔒','#475569')}
       ${proxVencer?cardHTML('Próximas a vencer',proxVencer,'⚠️','#854d0e','en 30 días'):''}
-      ${vencidas?cardHTML('Fecha vencida',vencidas,'🔴','#991b1b','revisar'):''}
+      ${vencidas?cardHTML('Baja',vencidas,'🔴','#991b1b','revisar'):''}
     </div>
     ${avisoSolicitud}${alertaVencidas}
     <div class="tabs" style="margin-bottom:14px">${tabsHTML}</div>
