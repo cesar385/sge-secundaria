@@ -7531,8 +7531,18 @@ function fmtDate(d){ if(!d) return '—'; const p=d.split('-'); return p.length=
 // todas las instituciones, por DNI/CUIL): se suman los períodos designados,
 // sin contar dos veces los días en que tuvo más de una designación a la vez.
 // «corte» limita el cálculo a una fecha (p. ej. inicio de una licencia).
-function periodosDesignacionAgente(persona, corte){
+// Nivel educativo de una institución (para la antigüedad por nivel).
+function nivelDeInstitucion(instId){
+  const i=(INSTITUCIONES||[]).find(x=>String(x.id)===String(instId))||{};
+  const t=((i.nivel||'')+' '+(i.nombre||'')+' '+(i.tipo||'')).toUpperCase();
+  if(/INICIAL|JARD[IÍ]N/.test(t)) return 'Inicial';
+  if(/PRIMARI/.test(t)) return 'Primario';
+  if(/SUPERIOR|TERCIARI|PROFESORADO/.test(t)) return 'Superior';
+  return 'Secundario';
+}
+function periodosDesignacionAgente(persona, corte, opts){
   if(!persona) return [];
+  opts=opts||{};
   const nz=v=>String(v||'').replace(/\D/g,'');
   const dni=nz(persona.dni), cuil=nz(persona.cuil);
   const hoy=new Date().toISOString().split('T')[0], tope=(corte&&corte<hoy)?corte:hoy;
@@ -7544,20 +7554,36 @@ function periodosDesignacionAgente(persona, corte){
       let es=esMisma&&d.docenteId===persona.id;
       if(!es){ const dc=(data.docentes||[]).find(x=>x.id===d.docenteId); es=!!(dc&&((dni&&nz(dc.dni)===dni)||(cuil&&nz(dc.cuil)===cuil))); }
       if(!es) return;
-      const ini=String(d.desde).slice(0,10); let fin=String(d.hasta||'').slice(0,10)||tope;
+      let ini=String(d.desde).slice(0,10); let fin=String(d.hasta||'').slice(0,10)||tope;
+      if(opts.desde&&ini<opts.desde) ini=opts.desde;
       if(fin>tope) fin=tope;
       if(ini<=fin) per.push([ini,fin]);
     });
   };
   try{
-    Object.keys(INST_DATA).forEach(k=>considerar(INST_DATA[k],INST_DATA[k]===DB));
-    if(!Object.values(INST_DATA).includes(DB)) considerar(DB,true);
+    Object.keys(INST_DATA).forEach(k=>{ if(opts.nivel&&nivelDeInstitucion(k)!==opts.nivel) return; considerar(INST_DATA[k],INST_DATA[k]===DB); });
+    if(!Object.values(INST_DATA).includes(DB)&&(!opts.nivel||nivelDeInstitucion(currentInstitucionId)===opts.nivel)) considerar(DB,true);
   }catch(e){}
   per.sort((a,b)=>a[0].localeCompare(b[0]));
   const unidos=[];
   const diaSig=f=>{ const x=new Date(f+'T00:00:00'); x.setDate(x.getDate()+1); return x.toISOString().slice(0,10); };
   per.forEach(([a,b])=>{ const u=unidos[unidos.length-1]; if(u&&a<=diaSig(u[1])){ if(b>u[1]) u[1]=b; } else unidos.push([a,b]); });
   return unidos;
+}
+// Antigüedad para concurso por nivel: la certificada que cargó el
+// Administrador («al» una fecha) más los días de designaciones de ese nivel
+// posteriores a esa fecha; si no hay certificada, las designaciones del nivel.
+// No modifica la antigüedad docente total.
+function antigPorNivel(persona, nivel, corte){
+  const c=((persona&&persona.antiguedad&&persona.antiguedad.porNivel)||{})[nivel];
+  const sumaPer=per=>per.reduce((acc,[a,b])=>sumarAntig(acc,calcAntig(a,b)),{años:0,meses:0,dias:0});
+  if(c&&(c.años||c.meses||c.dias)){
+    let desde='';
+    if(c.al){ const x=new Date(String(c.al).slice(0,10)+'T00:00:00'); x.setDate(x.getDate()+1); desde=x.toISOString().slice(0,10); }
+    const extra=desde?sumaPer(periodosDesignacionAgente(persona,corte,{nivel,desde})):{años:0,meses:0,dias:0};
+    return sumarAntig({años:c.años||0,meses:c.meses||0,dias:c.dias||0},extra);
+  }
+  return sumaPer(periodosDesignacionAgente(persona,corte,{nivel}));
 }
 function antigDocente(persona, corte){
   const per=periodosDesignacionAgente(persona, corte);
@@ -12045,10 +12071,10 @@ function renderServiciosSageLegajo(personaId, persona, desigActivas, desigHistAr
     const filas=[
       {tipo:'Ant. CGE para antecedentes : Docente', r:antigDocAg},
       {tipo:'Ant. CGE para antecedentes : No Docente', r:antigNoDoc},
-      {tipo:'Ant. Concurso Nivel Inicial', r: nivelInst==='Inicial'?antigDocAg:cero},
-      {tipo:'Ant. Concurso Nivel Medio', r: nivelInst==='Secundario'?antigDocAg:cero},
-      {tipo:'Ant. Concurso Nivel Primario', r: nivelInst==='Primario'?antigDocAg:cero},
-      {tipo:'Ant. Concurso Nivel Superior', r: nivelInst==='Superior'?antigDocAg:cero},
+      {tipo:'Ant. Concurso Nivel Inicial', r: antigPorNivel(persona,'Inicial')},
+      {tipo:'Ant. Concurso Nivel Medio', r: antigPorNivel(persona,'Secundario')},
+      {tipo:'Ant. Concurso Nivel Primario', r: antigPorNivel(persona,'Primario')},
+      {tipo:'Ant. Concurso Nivel Superior', r: antigPorNivel(persona,'Superior')},
       {tipo:'Ant. para Liquidaciones : Complementaria', r:antigCert},
       {tipo:'Ant. para Liquidaciones : Total CGE', r:antigTotalCGE},
       {tipo:'Ant. Pura : Complementaria', r:antigCert},
@@ -14450,6 +14476,18 @@ function renderTabAntiguedad(doc, esAdmin){
     </div>
 
     ${editandoAdmin?`
+    <div style="margin-top:14px;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px">
+      <div style="font-weight:800;color:#1a3a5c;font-size:13px;margin-bottom:4px">Antigüedad para concurso por nivel (certificada)</div>
+      <div style="font-size:11.5px;color:#64748b;margin-bottom:8px">Valor certificado a una fecha. Desde ese día se le suman solas las designaciones del mismo nivel. No cambia la antigüedad docente total.</div>
+      <table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr><th style="text-align:left;padding:4px">Nivel</th><th>Años</th><th>Meses</th><th>Días</th><th>Al</th></tr></thead><tbody>
+      ${['Inicial','Primario','Secundario','Superior'].map(n=>{ const c=((ant.porNivel||{})[n])||{}; const k=n.toLowerCase();
+        return `<tr><td style="padding:4px;font-weight:700">${n==='Secundario'?'Medio':n}</td>
+          <td><input id="antn-${k}-a" type="number" min="0" class="form-input" style="width:64px;padding:4px 6px" value="${c.años||0}"></td>
+          <td><input id="antn-${k}-m" type="number" min="0" max="11" class="form-input" style="width:64px;padding:4px 6px" value="${c.meses||0}"></td>
+          <td><input id="antn-${k}-d" type="number" min="0" max="30" class="form-input" style="width:64px;padding:4px 6px" value="${c.dias||0}"></td>
+          <td><input id="antn-${k}-al" type="date" class="form-input" style="width:150px;padding:4px 6px" value="${c.al||''}"></td></tr>`; }).join('')}
+      </tbody></table>
+    </div>
     <div style="margin-top:12px">${formGroup('Motivo de la modificación',`<input id="ant-motivo" class="form-input" placeholder="Ej.: corrección según certificación de servicios Nº …">`,true)}</div>
     <div class="form-actions" style="margin-top:8px">
       <button class="btn btn-ghost" onclick="antAdminCancelar(${doc.id})">Cancelar</button>
@@ -14477,8 +14515,14 @@ function antAdminGuardar(docId){
   delete ant.docenteDesde;
   ant.noDocente={años:gn('ant-nd-a'), meses:gn('ant-nd-m'), dias:gn('ant-nd-d'), obs:g('ant-nd-obs')};
   ant.certServicio={años:gn('ant-cs-a'), meses:gn('ant-cs-m'), dias:gn('ant-cs-d'), obs:g('ant-cs-obs'), desde:g('ant-cs-desde'), hasta:g('ant-cs-hasta')};
+  const nivAntes=JSON.stringify(ant.porNivel||{});
+  const porNivel={};
+  ['Inicial','Primario','Secundario','Superior'].forEach(n=>{ const k=n.toLowerCase(); const v={años:gn(`antn-${k}-a`),meses:gn(`antn-${k}-m`),dias:gn(`antn-${k}-d`),al:g(`antn-${k}-al`)};
+    if(v.años||v.meses||v.dias) porNivel[n]=v; });
+  ant.porNivel=porNivel;
   const despues={nd:txt(ant.noDocente), cs:txt(ant.certServicio)};
   const cambios=[];
+  if(nivAntes!==JSON.stringify(porNivel)) cambios.push('Antigüedad por nivel: '+(Object.keys(porNivel).map(n=>`${n==='Secundario'?'Medio':n} ${txt(porNivel[n])}${porNivel[n].al?' al '+fmtDate(porNivel[n].al):''}`).join(', ')||'sin valores certificados'));
   if(antes.nd!==despues.nd) cambios.push(`No Docente ${antes.nd} → ${despues.nd}`);
   if(antes.cs!==despues.cs) cambios.push(`Cert. de Servicio ${antes.cs} → ${despues.cs}`);
   (ant.historial=ant.historial||[]).push({fecha:new Date().toISOString().split('T')[0], usuario:currentUser.nombre||currentUser.usuario||'Administrador', motivo, detalle:cambios.join(' · ')||'Sin cambios en los valores'});

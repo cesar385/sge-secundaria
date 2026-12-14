@@ -220,6 +220,7 @@ E("(function(){const d0=DB.docentes[0]; DB.designaciones.push({id:5550009,docent
 ok(E("_hh.includes('990009')&&_hh.includes('PROFESOR/A SUPLENTE')&&_hh.includes('Servicios Históricos')&&!_ha2.includes('990009')"),'designación con fecha de baja pasada: va a Servicios históricos (formato agrupado), no a actuales');
 E("(function(){const d0=DB.docentes[0]; DB.designaciones.push({id:5550010,docenteId:d0.id,nroPlaza:'990010',cargo:'Profesor/a',horas:5,desde:'2024-03-01',hasta:'2024-12-31',estado:'activa'},{id:5550011,docenteId:d0.id,nroPlaza:'990011',cargo:'Profesor/a',horas:5,desde:'2024-03-01',hasta:'2099-12-31',estado:'activa'}); checkDesignacionesVencidas();})()");
 ok(E("DB.designaciones.find(x=>x.id===5550010).estado==='baja'&&DB.designaciones.find(x=>x.id===5550011).estado==='activa'&&DB.designaciones.find(x=>x.id===5550010).historial.some(h=>h.operacion==='BAJA AUTOMÁTICA')"),'designación: pasa sola a Baja al cumplirse la fecha de cierre');
+ok(E("(function(){const p={id:9980001,dni:'98000001',antiguedad:{porNivel:{Primario:{años:2,meses:2,dias:6,al:'2026-12-10'}}}}; const a=antigPorNivel(p,'Primario','2026-12-10'); const tot=antigDocente(p,'2026-12-10'); return a.años===2&&a.meses===2&&a.dias===6&&tot.años===0&&tot.meses===0;})()"),'antigüedad por nivel certificada sin modificar el total docente');
 ok(E("[aduPct('0'),aduPct('95'),aduPct('77 %'),aduPct(''),aduPct('33%')].join('|')")==='0%|95%|77%||33%','la asistencia lleva el signo %');
 luaF={};
 E("luaF={bnC:'A - 1°UP8 - Noche'}");
