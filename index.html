@@ -8050,11 +8050,46 @@ function openAltaPrecConPlaza(nroPlaza){
 
 // ─── ALUMNOS / LEGAJO ───────────────────────────────────────────
 
+// Trayectoria educativa del estudiante: cursos por ciclo lectivo, estado y
+// motivo de finalización, cambios de división, resultado del Cuadro de
+// Calificación (cursos de adultos / capacitación) y pases. Incluye lo
+// registrado en otras instituciones del sistema con el mismo DNI.
+function alumnoTrayectoriaHTML(al){
+  const dni=String(al.dni||'').replace(/\D/g,''), filas=[];
+  const instNom=k=>{ const i=(INSTITUCIONES||[]).find(x=>String(x.id)===String(k)); return i?i.nombre:'—'; };
+  const fuentes=[];
+  Object.keys(INST_DATA||{}).forEach(k=>{ const data=INST_DATA[k]; (data.alumnos||[]).forEach(a=>{
+    if(a===al||(dni&&String(a.dni||'').replace(/\D/g,'')===dni)) fuentes.push({k,data,a}); }); });
+  if(!fuentes.some(f=>f.a===al)) fuentes.push({k:currentInstitucionId,data:DB,a:al});
+  fuentes.forEach(({k,data,a})=>{
+    const movs=(data.movimientosAlumnos||[]).filter(m=>m.alumnoId===a.id);
+    const cal=(data.calificacionesAdultos||[]).filter(r=>r.alumnoId===a.id&&(r.estado||r.obs));
+    movs.forEach(m=>{
+      const r=cal.find(x=>x.curso===m.curso&&Number(x.anio)===Number(m.anio));
+      filas.push({anio:m.anio, fecha:m.fecha||'', inst:instNom(k), curso:m.curso||'—', estado:m.estado||'—', motivo:m.motivo||'',
+        cambios:(m.cambios||[]).map(c=>`${c.de} → ${c.a}`).join('; '), cuadro:r?`${r.estado||''}${r.obs?' · '+r.obs:''}${r.asistencia?' · Asist. '+aduPct(r.asistencia):''}`:''});
+    });
+    cal.filter(r=>!movs.some(m=>m.curso===r.curso&&Number(m.anio)===Number(r.anio))).forEach(r=>filas.push({anio:r.anio,fecha:'',inst:instNom(k),curso:r.curso,estado:'—',motivo:'',cambios:'',cuadro:`${r.estado||''}${r.obs?' · '+r.obs:''}`}));
+    (data.pases||[]).filter(p=>p.alumnoId===a.id||(dni&&String(p.alumnoDni||'').replace(/\D/g,'')===dni)).forEach(p=>filas.push({anio:String(p.fecha||'').slice(0,4), fecha:p.fecha||'', inst:instNom(k), curso:p.curso||p.cursoOrigen||'—',
+      estado:'Pase', motivo:`${p.rol==='destino'?'Ingreso desde ':'Salida hacia '}${p.rol==='destino'?(p.origenExterno||instNom(p.origenInstId)):(p.destinoExterno||instNom(p.destinoInstId))} — ${p.estado||''}`, cambios:'', cuadro:''}));
+  });
+  const vistos=new Set();
+  const unicas=filas.filter(f=>{ const key=[f.anio,f.fecha,f.inst,f.curso,f.estado,f.motivo].join('|'); if(vistos.has(key)) return false; vistos.add(key); return true; })
+    .sort((x,y)=>String(y.anio).localeCompare(String(x.anio))||String(y.fecha).localeCompare(String(x.fecha)));
+  const colEst=e=>e==='Cursando'?'#166534':e==='En transición'?'#1e40af':e==='Pase'?'#6d28d9':'#334155';
+  return `<div style="margin-top:16px">
+    <div style="font-size:12px;font-weight:700;color:#475569;margin-bottom:8px;text-transform:uppercase">Trayectoria educativa</div>
+    ${unicas.length?`<div style="overflow-x:auto"><table class="no-pag"><thead><tr><th>Ciclo</th><th>Institución</th><th>Curso</th><th>Situación</th><th>Motivo / detalle</th><th>Cuadro de Calificación</th></tr></thead><tbody>
+      ${unicas.map(f=>`<tr><td style="font-weight:700">${luaEsc(f.anio)}</td><td style="font-size:12px">${luaEsc(f.inst)}</td><td style="font-size:12.5px">${luaEsc(f.curso)}${f.cambios?`<div style="font-size:11px;color:#64748b">Cambio de división: ${luaEsc(f.cambios)}</div>`:''}</td>
+        <td style="font-weight:700;color:${colEst(f.estado)}">${f.estado==='En transición'?'Finalizado':luaEsc(f.estado)}</td><td style="font-size:12.5px">${luaEsc(f.motivo||'—')}</td><td style="font-size:12.5px">${luaEsc(f.cuadro||'—')}</td></tr>`).join('')}
+    </tbody></table></div>`:'<div style="color:#94a3b8;font-size:13px">Sin movimientos registrados.</div>'}
+  </div>`;
+}
 const LEGAJO_TABS = [
   {id:'personal',  icon:'👤', label:'Datos Personales'},
   {id:'familiar',  icon:'👨‍👩‍👧', label:'Grupo Familiar'},
   {id:'salud',     icon:'🏥', label:'Salud'},
-  {id:'trayect',   icon:'📖', label:'Trayectoria Escolar'},
+  {id:'trayect',   icon:'📖', label:'Trayectoria Educativa'},
   {id:'docs',      icon:'📎', label:'Documentación'},
   {id:'obs',       icon:'📝', label:'Observaciones'},
 ];
@@ -8233,6 +8268,7 @@ function abrirLegajo(alumnoId, tab='personal'){
         ${fg('Año de ingreso','f-añoIngreso',al.añoIngreso,'number')}
         ${fg('Veces que repitió','f-repitencias',al.repitencias,'number')}
       </div>
+      ${alumnoTrayectoriaHTML(al)}
       <div class="two-col" style="margin-top:16px;gap:16px">
         <div>
           <div style="font-size:12px;font-weight:700;color:#475569;margin-bottom:8px;text-transform:uppercase">Asistencia general</div>
@@ -15284,9 +15320,12 @@ function luaFinal(){
     const condTxt=a=>{ const r=cond[a.id]; if(!r) return '<span style="color:#94a3b8;font-size:12px">Sin cargar</span>';
       const col={'Aprobado':'#166534','No Aprobado':'#991b1b','En Proceso':'#92400e'}[r.estado]||'#334155';
       return `<strong style="color:${col}">${luaEsc(r.estado||'—')}</strong>${r.obs?` <span style="font-size:11.5px;color:#475569">· ${luaEsc(r.obs)}</span>`:''}${r.asistencia?` <span style="font-size:11.5px;color:#94a3b8">· Asist. ${luaEsc(aduPct(r.asistencia))}</span>`:''}`; };
-    const filas=al.map(a=>`<tr><td><input type="checkbox" class="lua-fin" value="${a.id}"${sugerido(a)?' checked':''}></td><td>${luaEsc(a.dni)}</td><td>${luaEsc(a.nombre)}</td>${adultos?`<td>${condTxt(a)}</td><td>${sit(a)}</td>`:''}</tr>`).join('');
-    const ayuda=adultos?luaNota(`Condición traída del <strong>Cuadro de Calificación ${luaAnio()}</strong>. ${marcados?`Se tildaron <strong>${marcados}</strong> estudiante(s) cuya condición corresponde a «${luaEsc(mo)}»; revisá antes de grabar.`:`Ningún estudiante tiene en el cuadro una condición que corresponda a «${luaEsc(mo)}».`}`):'';
-    html+=ayuda+luaCard(`Estudiantes ${adultos?'del curso':'cursando en'} ${luaEsc(c)} → «${luaEsc(mo)}»`,al.length?`<div style="overflow-x:auto"><table><thead><tr><th><input type="checkbox" title="Tildar todos" onchange="document.querySelectorAll('.lua-fin').forEach(x=>x.checked=this.checked)"></th><th>Documento</th><th>Alumno</th>${adultos?'<th>Cuadro de Calificación</th><th>Situación actual</th>':''}</tr></thead><tbody>${filas}</tbody></table></div><button class="btn btn-success" style="margin-top:12px" onclick="luaFinalGrabar()">Grabar</button>`:'<div class="empty-msg">No hay estudiantes en este curso.</div>');
+    const verTodos=!!luaF.finTodos;
+    const lista=adultos&&!verTodos?al.filter(sugerido):al;
+    const filas=lista.map(a=>`<tr><td><input type="checkbox" class="lua-fin" value="${a.id}"${sugerido(a)?' checked':''}></td><td>${luaEsc(a.dni)}</td><td>${luaEsc(a.nombre)}</td>${adultos?`<td>${condTxt(a)}</td><td>${sit(a)}</td>`:''}</tr>`).join('');
+    const ayuda=adultos?luaNota(`Condición traída del <strong>Cuadro de Calificación ${luaAnio()}</strong>. ${marcados?`Se muestran los <strong>${marcados}</strong> estudiante(s) cuya condición corresponde a «${luaEsc(mo)}»; revisá antes de grabar.`:`Ningún estudiante tiene en el cuadro una condición que corresponda a «${luaEsc(mo)}».`}
+      <label style="display:inline-flex;gap:6px;align-items:center;margin-left:8px;font-size:12.5px"><input type="checkbox" ${verTodos?'checked':''} onchange="luaF.finTodos=this.checked;luaRefresh()"> Mostrar también los demás estudiantes del curso</label>`):'';
+    html+=ayuda+luaCard(`Estudiantes ${adultos?'del curso':'cursando en'} ${luaEsc(c)} → «${luaEsc(mo)}»`,lista.length?`<div style="overflow-x:auto"><table><thead><tr><th><input type="checkbox" title="Tildar todos" onchange="document.querySelectorAll('.lua-fin').forEach(x=>x.checked=this.checked)"></th><th>Documento</th><th>Alumno</th>${adultos?'<th>Cuadro de Calificación</th><th>Situación actual</th>':''}</tr></thead><tbody>${filas}</tbody></table></div><button class="btn btn-success" style="margin-top:12px" onclick="luaFinalGrabar()">Grabar</button>`:`<div class="empty-msg">${adultos&&al.length?'Ningún estudiante con esa condición en el Cuadro de Calificación.':'No hay estudiantes en este curso.'}</div>`);
   }
   return html;
 }
