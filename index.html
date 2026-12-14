@@ -11878,7 +11878,7 @@ function renderServiciosSageLegajo(personaId, persona, desigActivas, desigHistAr
     tablaHTML=`
       <div style="font-weight:800;color:#fff;background:#1a3a5c;padding:8px 14px;font-size:13px">Servicios Historicos</div>
       <div style="overflow-x:auto">
-        <table style="width:100%;border-collapse:collapse;font-size:12px">
+        <table class="no-pag" style="width:100%;border-collapse:collapse;font-size:12px">
           <thead>${theadHTML}${filterRowHTML}</thead>
           <tbody>
             ${totalFilas?rowsHTML:`<tr><td colspan="12" style="padding:16px;text-align:center;color:#94a3b8">Sin servicios históricos registrados</td></tr>`}
@@ -11937,7 +11937,7 @@ function renderServiciosSageLegajo(personaId, persona, desigActivas, desigHistAr
     tablaHTML=`
       <div style="font-weight:800;color:#fff;background:#1a3a5c;padding:8px 14px;font-size:13px">Antiguedad</div>
       <div style="overflow-x:auto">
-        <table style="width:100%;border-collapse:collapse;font-size:12px">
+        <table class="no-pag" style="width:100%;border-collapse:collapse;font-size:12px">
           <thead>${theadHTML}${filterRowHTML}</thead>
           <tbody>${rowsHTML}</tbody>
         </table>
@@ -11975,7 +11975,7 @@ function renderServiciosSageLegajo(personaId, persona, desigActivas, desigHistAr
       <div style="font-weight:800;color:#fff;background:#1a3a5c;padding:8px 14px;font-size:13px">Situacion de Revista</div>
       <div style="padding:10px 14px;font-weight:700;font-size:12.5px;color:#1a3a5c">${(persona.dni||'—')} - ${(persona.apellido||'').toUpperCase()}, ${(persona.nombres||persona.nombre||'').toUpperCase()}</div>
       <div style="overflow-x:auto">
-        <table style="width:100%;border-collapse:collapse;font-size:12px">
+        <table class="no-pag" style="width:100%;border-collapse:collapse;font-size:12px">
           <thead>${theadSR}${filterSR}</thead>
           <tbody>
             <tr><td colspan="10" style="padding:7px 10px;font-weight:800;color:#fff;background:#64748b">${nombreInst}</td></tr>
