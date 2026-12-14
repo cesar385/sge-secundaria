@@ -10309,7 +10309,7 @@ function renderPaso1Caratula(){
 
   const plazasDisp = DB.plazas.filter(p=>p.estado==='activa'&&p.habilitada!==false);
   const plazaOpts = plazasDisp.map(p=>`<option value="${p.nroPlaza}">[${p.nroPlaza}] ${p.materia} — ${p.turno}${p.curso?' — '+p.curso:''}</option>`).join('');
-  const plazaLibreOpts = DB.plazas.filter(p=>p.estado==='activa'&&p.habilitada!==false&&!plazaOcupante(p.nroPlaza)).map(p=>`<option value="${p.nroPlaza}">[${p.nroPlaza}] ${p.materia} — ${p.turno}${p.curso?' — '+p.curso:''}</option>`).join('');
+  const plazaLibreOpts = wizPlazasDesigOpts(wizTramite.desde||'', (wizTramite.datos[1]||{}).hasta||'', (wizTramite.datos[1]||{}).plaza||'');
   const cursoOpts=`<option value="">— No aplica —</option>`+DB.cursos.map(c=>`<option value="${c.nombre}">${c.nombre}</option>`).join('');
   const carOpts=CARACTERES.map(c=>`<option value="${c}">${c}</option>`).join('');
   const d1=wizTramite.datos[1]||{}, d2=wizTramite.datos[2]||{}, d3=wizTramite.datos[3]||{}, d4=wizTramite.datos[4]||{}, d5=wizTramite.datos[5]||{};
@@ -10332,7 +10332,7 @@ function renderPaso1Caratula(){
       <div style="font-size:12px;font-weight:800;color:#1e40af;margin-bottom:12px;text-transform:uppercase">📋 Encabezado del Trámite</div>
       <div class="form-grid-2">
         <div>${formGroup('Docente / Agente',`<select id="f-ct-doc" class="form-input" onchange="actualizarDatosDocCargarTramite()">${docOpts}</select>`,true)}</div>
-        <div>${formGroup('Fecha desde (del trámite)',inputH('f-ct-desde','date',wizTramite.desde||''),true)}</div>
+        <div>${formGroup('Fecha desde (del trámite)',inputH('f-ct-desde','date',wizTramite.desde||'').replace('<input','<input onchange="wizRefrescarPlazasDesig()"'),true)}</div>
       </div>
       <div class="form-grid-2">
         <div>${formGroup('DNI',`<input id="f-ct-dni" type="text" class="form-input" value="" readonly style="background:#f1f5f9">`)}</div>
@@ -10349,7 +10349,7 @@ function renderPaso1Caratula(){
       </label>
       <div id="rubro-box-1" style="display:${rdisp(1)};padding:16px;border-top:1px solid #e2e8f0">
         <div class="form-grid-2">
-          <div>${formGroup('N° de Plaza',selectH('f-d-plaza',`<option value="">— Elegí una plaza —</option>${plazaLibreOpts}`).replace(`value="${d1.plaza}"`,`value="${d1.plaza}" selected`))}</div>
+          <div>${formGroup('N° de Plaza',`<select id="f-d-plaza" class="form-input">${plazaLibreOpts}</select><div style="font-size:11px;color:#64748b;margin-top:3px">Se listan las plazas libres en el período (fecha desde del trámite → fecha de término). Para una designación pasada, indicá la fecha de término.</div>`)}</div>
           <div>${formGroup('Situación de Revista',selectH('f-d-caracter',carOpts))}</div>
         </div>
         ${formGroup('Modalidad',selectH('f-d-modalidad',MODALIDADES_DESIG.map(m=>`<option value="${m}">${m}</option>`).join('')))}
@@ -10360,6 +10360,10 @@ function renderPaso1Caratula(){
         <div class="form-grid-2">
           <div>${formGroup('Curso',selectH('f-d-curso',cursoOpts))}</div>
           <div>${formGroup('Horas semanales',inputH('f-d-horas','number',d1.horas||''))}</div>
+        </div>
+        <div class="form-grid-2">
+          <div>${formGroup('Fecha de término (hasta)',`<input id="f-d-hasta" type="date" class="form-input" value="${d1.hasta||''}" onchange="wizRefrescarPlazasDesig()">`)}</div>
+          <div></div>
         </div>
         <div style="font-size:11px;color:#94a3b8;margin-top:-6px;margin-bottom:10px">Campos del instructivo oficial no críticos para la simulación (fecha de toma de posesión, acta de adjudicación, categoría de cargo NO docente) se completan en Observaciones si hacen falta.</div>
       </div>
@@ -10448,7 +10452,8 @@ function avanzarPaso1Wizard(){
     if(!v('f-d-plaza')||!v('f-d-caracter')||!v('f-d-modalidad')||!v('f-d-cargo')||!v('f-d-materia')){
       alert('Rubro Designaciones: completá Plaza, Situación de Revista, Modalidad, Cargo y Materia.'); return;
     }
-    datos[1]={plaza:v('f-d-plaza'),caracter:v('f-d-caracter'),modalidad:v('f-d-modalidad'),cargo:v('f-d-cargo'),materia:v('f-d-materia'),curso:v('f-d-curso')||'',horas:parseInt(v('f-d-horas'))||0};
+    if(v('f-d-hasta')&&v('f-d-hasta')<desde){ alert('Rubro Designaciones: la fecha de término no puede ser anterior a la fecha desde.'); return; }
+    datos[1]={plaza:v('f-d-plaza'),caracter:v('f-d-caracter'),modalidad:v('f-d-modalidad'),cargo:v('f-d-cargo'),materia:v('f-d-materia'),curso:v('f-d-curso')||'',horas:parseInt(v('f-d-horas'))||0,hasta:v('f-d-hasta')||''};
   }
   if(rubros.includes(2)){
     datos[2]={tipo:v('f-l-tipo'),codigo:v('f-l-codigo'),hasta:v('f-l-hasta')||'',motivo:(document.getElementById('f-l-motivo')?.value||'').trim(),certMedico:(v('f-l-certmedico')||'').trim()};
@@ -10474,6 +10479,30 @@ function avanzarPaso1Wizard(){
   document.querySelector('.main-content').innerHTML=renderCargarTramite('nuevo');
 }
 
+// Plazas para el Rubro 4.1: libres en el período pedido (desde → hasta). Una
+// plaza ocupada hoy puede estar libre para una designación pasada, y una plaza
+// ya cerrada sirve si su cierre es posterior a la fecha desde.
+function wizPlazaDisponible(p, desde, hasta){
+  if(p.habilitada===false) return {ok:false, motivo:'deshabilitada'};
+  if(p.estado==='cerrada'&&!(p.fechaCierre&&desde&&String(p.fechaCierre).slice(0,10)>=desde)) return {ok:false, motivo:'cerrada'};
+  const ini=desde||new Date().toISOString().split('T')[0], fin=hasta||'9999-12-31';
+  const choca=(DB.designaciones||[]).find(d=>d.nroPlaza===p.nroPlaza&&!['anulada','rechazada'].includes(d.estado)
+    &&(d.desde||'0000')<=fin&&(!d.hasta||d.hasta>=ini));
+  if(choca){ const dc=(DB.docentes||[]).find(x=>x.id===choca.docenteId); return {ok:false, motivo:`ocupada por ${dc?(dc.apellido?dc.apellido+', '+(dc.nombres||''):dc.nombre):'—'} ${fmtDate(choca.desde)}${choca.hasta?' → '+fmtDate(choca.hasta):' en adelante'}`}; }
+  return {ok:true};
+}
+function wizPlazasDesigOpts(desde, hasta, sel){
+  const libres=[], ocupadas=[];
+  (DB.plazas||[]).forEach(p=>{ const r=wizPlazaDisponible(p,desde,hasta), txt=`[${p.nroPlaza}] ${p.materia} — ${p.turno}${p.curso?' — '+p.curso:''}`;
+    if(r.ok) libres.push(`<option value="${p.nroPlaza}"${p.nroPlaza===sel?' selected':''}>${txt}</option>`);
+    else ocupadas.push(`<option value="" disabled>${txt} (${r.motivo})</option>`); });
+  return `<option value="">${libres.length?'— Elegí una plaza —':'— No hay plazas libres en ese período —'}</option>${libres.join('')}${ocupadas.length?`<optgroup label="No disponibles en el período">${ocupadas.join('')}</optgroup>`:''}`;
+}
+function wizRefrescarPlazasDesig(){
+  const sel=document.getElementById('f-d-plaza'); if(!sel) return;
+  const desde=(document.getElementById('f-ct-desde')||{}).value||'', hasta=(document.getElementById('f-d-hasta')||{}).value||'';
+  sel.innerHTML=wizPlazasDesigOpts(desde,hasta,sel.value);
+}
 // Plazas vinculadas al docente seleccionado en el trámite: las que ocupa
 // actualmente (vía designación activa) + las elegidas en los rubros del Paso 1.
 // Así "Plazas disponibles" del Paso 2 no mezcla plazas de otros/as docentes.
@@ -10497,7 +10526,8 @@ function renderPaso2AsociarPlazas(){
   const doc=DB.docentes.find(d=>d.id===wizTramite.docenteId);
   const asociadas=wizTramite.plazasAsociadas;
   const relevantes=plazasRelevantesWizard();
-  const disponibles=DB.plazas.filter(p=>p.estado==='activa'&&p.habilitada!==false&&!asociadas.includes(p.nroPlaza)&&relevantes.has(p.nroPlaza));
+  const elegidas=Object.values(wizTramite.datos||{}).map(x=>x&&(x.plaza||x.origen||x.destino)).filter(Boolean);
+  const disponibles=DB.plazas.filter(p=>(p.estado==='activa'||elegidas.includes(p.nroPlaza))&&p.habilitada!==false&&!asociadas.includes(p.nroPlaza)&&relevantes.has(p.nroPlaza));
 
   const colsAsoc=[
     {key:'plaza',label:'Plaza',render:r=>`<code style="background:#f1f5f9;padding:2px 7px;border-radius:5px">${r}</code>`},
@@ -10676,7 +10706,7 @@ function enviarTramiteWizard(){
     const d1=datos[1];
     const nueva={
       id:uid(), nroPlaza:d1.plaza, docenteId, caracter:d1.caracter, modalidad:d1.modalidad,
-      cargo:d1.cargo, materia:d1.materia, curso:d1.curso, horas:d1.horas, desde, hasta:'', estado:'pendiente',
+      cargo:d1.cargo, materia:d1.materia, curso:d1.curso, horas:d1.horas, desde, hasta:d1.hasta||'', estado:'pendiente',
       docenteTitularId:null, desigTitularId:null,
       funcionarioAutorizante:nombreActor(), fechaAutorizacion:new Date().toISOString().split('T')[0],
     };
