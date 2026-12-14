@@ -193,7 +193,7 @@
     display: flex; align-items: center; justify-content: center; padding: 16px; }
   .login-box { width: 100%; max-width: 920px; display: grid; grid-template-columns: 1fr 1fr;
     border-radius: 16px; overflow: hidden; box-shadow: 0 30px 80px rgba(0,0,0,0.5); }
-  .login-left  { background: #0e1e2d; padding: 36px 40px; display: flex; flex-direction: column; justify-content: center; border-right: 1px solid rgba(255,255,255,0.1); }
+  .login-left  { background: rgba(255,255,255,0.05); padding: 44px; display: flex; flex-direction: column; justify-content: center; border-right: 1px solid rgba(255,255,255,0.1); }
   .login-right { background: #fff; padding: 44px; display: flex; flex-direction: column; justify-content: center; max-height: 100vh; overflow-y: auto; }
   .login-feature { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
   .users-preview { display: flex; flex-direction: column; gap: 5px; margin-top: 10px; max-height: 260px; overflow-y: auto; }
@@ -393,41 +393,11 @@
   .topbar-logo{width:34px;height:34px;border-radius:8px;margin:0 8px 0 4px;flex-shrink:0}
   @media (max-width:640px){ .topbar-logo{width:30px;height:30px;margin:0 6px 0 0} }
   @media (max-width:640px){
-    .login-marca-movil{display:flex;justify-content:center;background:#0e1e2d;color:#fff;border-radius:12px;padding:14px 16px;margin:0 0 20px}
+    .login-marca-movil{display:flex;align-items:center;gap:12px;background:#0e1e2d;color:#fff;border-radius:12px;padding:14px 16px;margin:0 0 20px}
     .login-marca-movil .lm-sub{font-size:10.5px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:rgba(255,255,255,.6);margin-bottom:4px}
     .login-marca-movil .lm-tit{font-size:24px;font-weight:900;line-height:1.1}
-    .login-marca-movil img{width:100%;max-width:230px;height:auto}
+    .login-marca-movil img{width:52px;height:52px;border-radius:12px;flex-shrink:0}
   }
-  /* Logo animado de la pantalla de ingreso (computadora) */
-  .sge-logo-anim{max-width:340px;margin:0 auto;text-align:center}
-  .sge-logo-anim img{display:block;width:100%;height:auto;margin:0 auto}
-  .sla-icono{position:relative;width:76%;margin:0 auto}
-  .sla-icono img{position:relative;z-index:1}
-  .sla-halo{position:absolute;inset:12% 10%;border-radius:50%;background:radial-gradient(circle,rgba(56,189,248,.45),rgba(99,102,241,.18) 45%,transparent 70%);filter:blur(18px);z-index:0}
-  .sla-texto{opacity:1}
-  /* Birrete que «se arma»: la base sube, la tapa cae encima y la borla se
-     balancea hasta quedar en su lugar (mismas piezas de la imagen, recortadas). */
-  .sla-piezas{position:relative;z-index:1}
-  .sla-piezas img{display:block;width:100%;height:auto}
-  .sla-icono .sla-piezas .slp-tapa,.sla-icono .sla-piezas .slp-borla{position:absolute;left:0;top:0;width:100%;height:auto;z-index:2}
-  .sla-icono .sla-piezas .slp-base{position:relative;z-index:1}
-  .slp-base{clip-path:polygon(0% 40%,50% 73%,82% 52%,82% 100%,0% 100%)}
-  .slp-tapa{clip-path:polygon(0% 38%,50% 0%,100% 30%,82% 44%,50% 72%)}
-  .slp-borla{clip-path:polygon(82% 40%,100% 40%,100% 82%,82% 82%);transform-origin:89% 42%}
-  @media (min-width:641px) and (prefers-reduced-motion:no-preference){
-    .slp-base{animation:slaBase .7s cubic-bezier(.2,.8,.2,1) both}
-    .slp-tapa{animation:slaTapa .8s cubic-bezier(.3,1.4,.5,1) .55s both}
-    .slp-borla{animation:slaBorla 1.3s ease-out 1.25s both}
-    .sla-icono{animation:slaFlotar 5s ease-in-out 2.6s infinite}
-    .sla-piezas{animation:slaBrillo 5s ease-in-out 2.6s infinite}
-    .sla-halo{animation:slaHaloIn .8s ease-out 1.2s both, slaHalo 5s ease-in-out 2.6s infinite}
-    .sla-texto{animation:slaTexto .9s ease-out 1.9s both}
-  }
-  @keyframes slaBase{from{opacity:0;transform:translateY(40px)}to{opacity:1;transform:none}}
-  @keyframes slaTapa{0%{opacity:0;transform:translateY(-70px) rotate(-14deg) scale(1.08)}70%{opacity:1}100%{opacity:1;transform:none}}
-  @keyframes slaBorla{0%{opacity:0;transform:rotate(40deg)}25%{opacity:1;transform:rotate(-22deg)}50%{transform:rotate(12deg)}75%{transform:rotate(-5deg)}100%{opacity:1;transform:none}}
-  @keyframes slaHaloIn{from{opacity:0;transform:scale(.6)}to{opacity:.55;transform:scale(.92)}}
-  @keyframes slaTexto{from{opacity:0;transform:translateY(10px);letter-spacing:.2em}to{opacity:1;transform:none}}
   /* Pie de página de todo el sistema */
   .main-col{flex:1;display:flex;flex-direction:column;min-width:0;min-height:calc(100vh - 56px)}
   .main-col>.main-content{flex:1}
@@ -449,16 +419,10 @@
 <div id="login-screen">
   <div class="login-box">
     <div class="login-left">
-      <div class="sge-logo-anim" role="img" aria-label="SGE — Sistema de Gestión Escolar. Gestión integral de docentes, alumnos y familias">
-        <div class="sla-icono"><span class="sla-halo"></span>
-          <div class="sla-piezas">
-            <img class="slp-base" src="img/sge-logo-icono.png" alt="">
-            <img class="slp-tapa" src="img/sge-logo-icono.png" alt="">
-            <img class="slp-borla" src="img/sge-logo-icono.png" alt="">
-          </div>
-        </div>
-        <img class="sla-texto" src="img/sge-logo-texto.png" alt="">
-      </div>
+      <img src="img/sge-icono.png" alt="SGE" style="width:84px;height:84px;border-radius:18px;display:block;margin-bottom:16px;box-shadow:0 6px 20px rgba(0,0,0,.35)">
+      <div style="font-size:12px;color:rgba(255,255,255,0.5);font-weight:700;text-transform:uppercase;letter-spacing:2px;margin-bottom:12px">Sistema de Gestión Escolar</div>
+      <h1 style="font-size:34px;font-weight:900;color:#fff;line-height:1.2;margin-bottom:12px">SGE<br>Secundaria</h1>
+      <p style="color:rgba(255,255,255,0.6);font-size:14px;line-height:1.7">Gestión integral de docentes, alumnos y familias. Módulos para licencias, designaciones, asistencias y calificaciones.</p>
       <div style="margin-top:28px">
         <div class="login-feature"><span style="font-size:22px">👩‍🏫</span><div><div style="font-size:13px;font-weight:700;color:rgba(255,255,255,0.9)">Docentes</div><div style="font-size:11px;color:rgba(255,255,255,0.5)">Licencias, designaciones, notas</div></div></div>
         <div class="login-feature"><span style="font-size:22px">🎓</span><div><div style="font-size:13px;font-weight:700;color:rgba(255,255,255,0.9)">Alumnos</div><div style="font-size:11px;color:rgba(255,255,255,0.5)">Asistencia, notas y libreta</div></div></div>
@@ -466,7 +430,7 @@
       </div>
     </div>
     <div class="login-right">
-      <div class="login-marca-movil"><img src="img/sge-logo-completo.png" alt="SGE — Sistema de Gestión Escolar"></div>
+      <div class="login-marca-movil"><img src="img/sge-icono.png" alt="SGE"><div><div class="lm-sub">Sistema de Gestión Escolar</div><div class="lm-tit">SGE Secundaria</div></div></div>
       <h2 style="font-size:24px;color:#1a3a5c;font-weight:800;margin-bottom:22px">Iniciar Sesión</h2>
       <div class="form-group">
         <label class="form-label">Usuario</label>
