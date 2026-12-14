@@ -171,6 +171,8 @@ ok(E("DB.cursos.some(c=>c.nombre==='2°B - Mañana'&&!c.adultos)"),'el curso com
 ok(E("luaMateriasAdultos('CL - Operador Informático Básico - UP Nº 8 - Noche')[0]")==='Operador Informático Básico','la carga de notas ofrece la denominación de la capacitación');
 E("(function(){const a=DB.alumnos.find(x=>x.estado==='activo'); a.curso='CL - Operador Informático Básico - UP Nº 8 - Noche'; const m=luaMovActual(a); if(m){m.curso=a.curso;} luaAplicarMotivo(a,'Egreso');})()");
 ok(E("aduAlumnosCurso('CL - Operador Informático Básico - UP Nº 8 - Noche').length")>=1,'el cuadro incluye alumnos que ya finalizaron el cursado');
+E("(function(){const d0=DB.docentes[0]; DB.designaciones.push({id:5550001,docenteId:d0.id,nroPlaza:'990001',cargo:'Profesor',materia:'Historia',curso:'1°A',horas:3,desde:'2025-03-01',hasta:'2025-12-31',estado:'finalizada'},{id:5550002,docenteId:d0.id,nroPlaza:'990002',cargo:'Profesor',materia:'Química',desde:'2026-03-01',estado:'anulada'},{id:5550003,docenteId:d0.id,nroPlaza:'990003',cargo:'Profesor',materia:'Física',desde:'2026-03-01',estado:'activa'}); legajoServSubtab='historicos'; window._h=renderServiciosSageLegajo(d0.id,d0,[],[],[],'admin');})()");
+ok(E("_h.includes('990001')&&!_h.includes('990002')&&!_h.includes('990003')"),'servicios históricos: solo los finalizados (sin actuales, anulados ni rechazados)');
 ok(E("[aduPct('0'),aduPct('95'),aduPct('77 %'),aduPct(''),aduPct('33%')].join('|')")==='0%|95%|77%||33%','la asistencia lleva el signo %');
 luaF={};
 E("luaF={bnC:'A - 1°UP8 - Noche'}");
