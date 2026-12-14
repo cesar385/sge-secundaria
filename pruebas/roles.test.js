@@ -198,7 +198,9 @@ ok(E("_antRO.includes('Modificar antigüedad')&&_antED.includes('ant-motivo')&&_
 E("(function(){const box=document.createElement('div'); box.innerHTML=_antED; document.body.appendChild(box); box.querySelector('#ant-nd-a').value='2'; box.querySelector('#ant-motivo').value='Prueba'; window.abrirLegajoAdmin=function(){}; antAdminGuardar(_dA.id); box.remove(); currentUser=_cuBk;})()");
 ok(E("_dA.antiguedad.noDocente.años===2&&_dA.antiguedad.historial.slice(-1)[0].motivo==='Prueba'"),'antigüedad: el Administrador corrige No Docente con motivo');
 E("(function(){const p={id:9990001,dni:'99000001'}; DB.docentes.push(p); DB.designaciones.push({id:9990002,docenteId:p.id,desde:'2020-03-01',hasta:'2020-12-31',estado:'finalizada'},{id:9990003,docenteId:p.id,desde:'2020-06-01',hasta:'2021-02-28',estado:'finalizada'},{id:9990004,docenteId:p.id,desde:'2023-03-01',hasta:'2023-12-31',estado:'finalizada'},{id:9990005,docenteId:p.id,desde:'2022-01-01',hasta:'2022-06-30',estado:'anulada'}); window._ag=antigDocente(p); window._per=periodosDesignacionAgente(p);})()");
-ok(E("_per.length===2&&_per[0][1]==='2021-02-28'&&_ag.años===1&&_ag.meses===10"),'antigüedad docente: suma los períodos de designación sin superponer ni contar anuladas');
+ok(E("_per.length===2&&_per[0][1]==='2021-02-28'&&_ag.años===1&&_ag.meses===9&&_ag.dias===28"),'antigüedad docente: suma los períodos de designación sin superponer ni contar anuladas');
+ok(E("JSON.stringify(calcAntig('2022-04-11','2026-12-10'))")==='{"años":4,"meses":7,"dias":30}','antigüedad: 11/04/2022 al 10/12/2026 = 4 años 7 meses 30 días');
+ok(E("JSON.stringify(sumarAntig({años:0,meses:0,dias:20},{años:0,meses:0,dias:15}))")==='{"años":0,"meses":1,"dias":5}','antigüedad: suma con meses de 30 días');
 ok(E("[aduPct('0'),aduPct('95'),aduPct('77 %'),aduPct(''),aduPct('33%')].join('|')")==='0%|95%|77%||33%','la asistencia lleva el signo %');
 luaF={};
 E("luaF={bnC:'A - 1°UP8 - Noche'}");

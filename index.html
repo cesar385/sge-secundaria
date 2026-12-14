@@ -7528,27 +7528,27 @@ function fechaPrimeraDesignacion(persona){
 
 // ─── ANTIGUEDAD helpers ───────────────────────────────────────────────────────
 // Calcula años/meses/días entre dos fechas (ISO strings)
-function calcAntig(desde, hasta){
-  if(!desde) return {años:0,meses:0,dias:0};
-  const s=new Date(desde);
-  const e=hasta?new Date(hasta):new Date();
-  let años=e.getFullYear()-s.getFullYear();
-  let meses=e.getMonth()-s.getMonth();
-  let dias=e.getDate()-s.getDate();
-  if(dias<0){ meses--; dias+=30; }
-  if(meses<0){ años--; meses+=12; }
-  if(años<0) return {años:0,meses:0,dias:0};
+// Antigüedad al estilo de la liquidación docente: meses de 30 días (año de
+// 360), contando el día de inicio y el de fin. Los días van de 1 a 30, así
+// del 11/04/2022 al 10/12/2026 da «4 años 7 meses 30 días».
+function antigDias(desde, hasta){
+  if(!desde) return 0;
+  const p=f=>{ const [y,m,d]=String(f).slice(0,10).split('-').map(Number); return {y,m,d:Math.min(d,30)}; };
+  const s=p(desde), e=p(hasta||new Date().toISOString().slice(0,10));
+  if(!s.y||!e.y) return 0;
+  const t=(e.y-s.y)*360+(e.m-s.m)*30+(e.d-s.d)+1;
+  return Math.max(0,t);
+}
+function diasAAntig(t){
+  t=Math.max(0,Math.round(t||0));
+  if(!t) return {años:0,meses:0,dias:0};
+  let años=Math.floor(t/360), r=t%360, meses=Math.floor(r/30), dias=r%30;
+  if(dias===0){ dias=30; meses--; if(meses<0){ meses=11; años--; } }
   return {años,meses,dias};
 }
-// Suma dos registros de antigüedad
-function sumarAntig(a, b){
-  let dias=(a.dias||0)+(b.dias||0);
-  let meses=(a.meses||0)+(b.meses||0)+Math.floor(dias/30);
-  dias=dias%30;
-  let años=(a.años||0)+(b.años||0)+Math.floor(meses/12);
-  meses=meses%12;
-  return {años,meses,dias};
-}
+function antigADias(a){ return (a&&((a.años||0)*360+(a.meses||0)*30+(a.dias||0)))||0; }
+function calcAntig(desde, hasta){ return diasAAntig(antigDias(desde, hasta)); }
+function sumarAntig(a, b){ return diasAAntig(antigADias(a)+antigADias(b)); }
 // Formatea un registro como "AA años MM meses DD días"
 function fmtAntig(r){ return `${String(r.años||0).padStart(2,'0')}a ${String(r.meses||0).padStart(2,'0')}m ${String(r.dias||0).padStart(2,'0')}d`; }
 
@@ -13529,9 +13529,9 @@ function liqCalcular(suj, periodo, modalidad){
   if(basico>0 && cfg.estadoDocentePct>0){ const im=liqRound(basico*cfg.estadoDocentePct/100); adicionales+=im; mk({clave:'estdoc', codigo:'1009', detalle:'Estado docente', tipo:'rem', porcentaje:cfg.estadoDocentePct, baseDe:'basico', importe:im}); }
 
   // Antigüedad: % según años, sobre (sueldo básico + asignación de clase + estado docente)
-  const ant=liqAntiguedad(persona,r), pctAnt=liqPctAntiguedad(ant.años||0);
+  const ant=liqAntiguedad(persona,r), aniosAnt=Math.floor(antigADias(ant)/360), pctAnt=liqPctAntiguedad(aniosAnt);
   if(basico>0 && pctAnt>0){
-    mk({clave:'antig', codigo:'1002', detalle:`Antigüedad ${ant.años||0} años`, tipo:'rem', porcentaje:pctAnt, baseDe:'basicoAdic', importe:liqRound((basico+adicionales)*pctAnt/100)});
+    mk({clave:'antig', codigo:'1002', detalle:`Antigüedad ${aniosAnt} años`, tipo:'rem', porcentaje:pctAnt, baseDe:'basicoAdic', importe:liqRound((basico+adicionales)*pctAnt/100)});
   }
   const bruto=C.filter(c=>c.tipo==='rem').reduce((a,c)=>a+c.importe,0);
 
