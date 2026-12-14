@@ -5406,7 +5406,7 @@ function openVerPlaza(id){
   if(!p) return;
   const hoy=new Date().toISOString().split('T')[0];
   const desigActiva=DB.designaciones.find(d=>d.nroPlaza===p.nroPlaza&&d.estado==='activa');
-  const desigHist=DB.designaciones.filter(d=>d.nroPlaza===p.nroPlaza&&d.estado!=='activa').sort((a,b)=>b.desde.localeCompare(a.desde));
+  const desigHist=DB.designaciones.filter(d=>d.nroPlaza===p.nroPlaza&&d.estado!=='activa'&&!['anulada','rechazada'].includes(d.estado)).sort((a,b)=>b.desde.localeCompare(a.desde));
   // Incluye las licencias cargadas en otras instituciones que tienen asociada esta plaza.
   const licencias=DB.licencias.filter(l=>l.estado!=='anulada'&&getPlazaIds(l).includes(p.id))
     .concat(sgeLicenciasExternasQueAfectan().filter(l=>l.estado!=='anulada'&&l._plazasAca.includes(p.id)))
@@ -7090,8 +7090,9 @@ function ejecutarReintegro(desigSTFId){
 function verHistorialPlaza(nroPlaza, institucionId){
   const data = (institucionId!=null && INST_DATA[institucionId]) ? INST_DATA[institucionId] : DB;
   // Todas las designaciones para esta plaza, orden cronológico (más antigua primero)
+  // Las designaciones anuladas o rechazadas no forman parte del historial.
   const hist = data.designaciones
-    .filter(d => d.nroPlaza === nroPlaza)
+    .filter(d => d.nroPlaza === nroPlaza && !['anulada','rechazada'].includes(d.estado))
     .sort((a,b) => a.desde.localeCompare(b.desde));
 
   const situacionLabel = {
