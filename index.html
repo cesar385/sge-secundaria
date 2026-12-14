@@ -6818,10 +6818,10 @@ let _desigCaracter='', _desigEstado='activas';
 function _tablaDesigHTML(q){
   const hoy=new Date().toISOString().split('T')[0];
   let data=DB.designaciones;
-  if(_desigCaracter) data=data.filter(d=>d.caracter===_desigCaracter);
-  if(_desigEstado==='activas') data=data.filter(d=>d.estado==='activa'||d.estado==='licencia');
+  if(_desigCaracter) data=data.filter(d=>d.caracter===_desigCaracter||(_desigCaracter==='Sup. Término Fijo'&&d.caracter==='STF'));
+  if(_desigEstado==='activas') data=data.filter(sgeDesigVigente);
   else if(_desigEstado==='pendientes') data=data.filter(d=>d.estado==='pendiente');
-  else if(_desigEstado==='historicas') data=data.filter(d=>!['activa','licencia','pendiente'].includes(d.estado));
+  else if(_desigEstado==='historicas') data=data.filter(d=>d.estado!=='pendiente'&&!sgeDesigVigente(d));
   q=String(q||'').toLowerCase().trim();
   if(q) data=data.filter(d=>{ const doc=DB.docentes.find(x=>x.id===d.docenteId);
     return [d.nroPlaza,d.cargo,d.materia,d.curso,d.caracter,d.nroExp,doc&&doc.nombre,doc&&doc.dni].some(x=>String(x||'').toLowerCase().includes(q)); });
@@ -6870,13 +6870,14 @@ function renderDesignaciones(filtroCaracter, filtroEstado){
   if(filtroEstado) _desigEstado=filtroEstado;
   const D=DB.designaciones;
   const tots = {
-    'Cargo Vacante': D.filter(d=>d.caracter==='Cargo Vacante'&&d.estado==='activa').length,
-    'Interino':      D.filter(d=>d.caracter==='Interino'&&d.estado==='activa').length,
-    'STF':           D.filter(d=>d.caracter==='STF'&&d.estado==='activa').length,
+    // Vigentes (activas o en licencia, sin fecha de término cumplida).
+    'Cargo Vacante': D.filter(d=>d.caracter==='Cargo Vacante'&&sgeDesigVigente(d)).length,
+    'Interino':      D.filter(d=>d.caracter==='Interino'&&sgeDesigVigente(d)).length,
+    'STF':           D.filter(d=>(d.caracter==='Sup. Término Fijo'||d.caracter==='STF')&&sgeDesigVigente(d)).length,
     'Pendientes':    D.filter(d=>d.estado==='pendiente').length,
   };
-  const conteo={activas:D.filter(d=>d.estado==='activa'||d.estado==='licencia').length, pendientes:tots.Pendientes,
-    historicas:D.filter(d=>!['activa','licencia','pendiente'].includes(d.estado)).length, todas:D.length};
+  const conteo={activas:D.filter(sgeDesigVigente).length, pendientes:tots.Pendientes,
+    historicas:D.filter(d=>d.estado!=='pendiente'&&!sgeDesigVigente(d)).length, todas:D.length};
   const nombres={activas:'Vigentes',pendientes:'Pendientes',historicas:'Históricas',todas:'Todas'};
   const ir=(c,e)=>`document.querySelector('.main-content').innerHTML=renderDesignaciones(${JSON.stringify(c)},${JSON.stringify(e)})`;
   const tabs=Object.keys(nombres).map(t=>`<button class="tab-btn${_desigEstado===t?' active':''}" onclick="${ir(_desigCaracter,t).replace(/"/g,'&quot;')}">${nombres[t]}<span class="cnt">${conteo[t]}</span></button>`).join('');
@@ -6884,10 +6885,10 @@ function renderDesignaciones(filtroCaracter, filtroEstado){
       <option value="">Todas las situaciones</option>${CARACTERES.map(c=>`<option value="${c}"${_desigCaracter===c?' selected':''}>${c}</option>`).join('')}</select>`;
   return `${sectionHeader('Designaciones en Cargos',`<button class="btn btn-success" onclick="irACargarTramite(1)">+ Nueva Designación</button>`)}
     <div class="cards-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:20px">
-      ${cardHTML('Cargo Vacante',tots['Cargo Vacante'],'🏛️','#1e40af')}
-      ${cardHTML('Interinos',tots['Interino'],'⏳','#854d0e')}
-      ${cardHTML('STF',tots['STF'],'🔄','#6d28d9')}
-      ${cardHTML('Pendientes de aprobación',tots['Pendientes'],'🕓','#92400e')}
+      <div style="cursor:pointer" title="Ver las vigentes en Cargo Vacante" onclick="${ir('Cargo Vacante','activas').replace(/"/g,'&quot;')}">${cardHTML('Cargo Vacante',tots['Cargo Vacante'],'🏛️','#1e40af')}</div>
+      <div style="cursor:pointer" title="Ver las vigentes Interinas" onclick="${ir('Interino','activas').replace(/"/g,'&quot;')}">${cardHTML('Interinos',tots['Interino'],'⏳','#854d0e')}</div>
+      <div style="cursor:pointer" title="Ver las vigentes Sup. Término Fijo (STF)" onclick="${ir('Sup. Término Fijo','activas').replace(/"/g,'&quot;')}">${cardHTML('STF',tots['STF'],'🔄','#6d28d9')}</div>
+      <div style="cursor:pointer" title="Ver las pendientes de aprobación" onclick="${ir('','pendientes').replace(/"/g,'&quot;')}">${cardHTML('Pendientes de aprobación',tots['Pendientes'],'🕓','#92400e')}</div>
     </div>
     <div class="tabs" style="margin-bottom:14px">${tabs}</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
