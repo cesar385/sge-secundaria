@@ -9849,11 +9849,20 @@ function buscarHistorial(obj, pred){
 // La consulta recorre todas las instituciones a las que el usuario tiene
 // acceso (el Administrador: todas) y cualquier campo sirve solo para filtrar.
 function calcularResultadosConsultaTramites(){
-  const ids=(currentUser&&currentUser.rol==='admin')?Object.keys(INST_DATA||{}):[currentInstitucionId];
+  // Admin: todas. Resto: su institución completa y, en las otras donde trabaja
+  // (mismo DNI/CUIL), solo sus propios trámites.
+  const esAdmin=currentUser&&currentUser.rol==='admin';
+  const ids=esAdmin?Object.keys(INST_DATA||{}):[currentInstitucionId];
+  const propios={};
+  if(!esAdmin){
+    let vinc=[];
+    try{ const docRef=(DB.docentes||[]).find(d=>d.id===currentUser.docenteId); vinc=agenteVinculosTodasInst(currentUser, docRef)||[]; }catch(e){ try{ vinc=docenteInstituciones(currentUser); }catch(_){} }
+    vinc.forEach(v=>{ if(String(v.institucionId)!==String(currentInstitucionId)){ ids.push(v.institucionId); (propios[v.institucionId]=propios[v.institucionId]||[]).push(v.docenteId); } });
+  }
   const res=[]; const vistos=new Set();
   ids.forEach(k=>{ const data=INST_DATA[k]||(String(k)===String(currentInstitucionId)?DB:null); if(!data||vistos.has(data)) return; vistos.add(data);
-    const id=isNaN(+k)?k:+k;
-    sgeEnInstitucion(id,()=>_consultaTramitesInst(id).forEach(r=>res.push(r))); });
+    const id=isNaN(+k)?k:+k, soloDe=propios[k]||propios[id];
+    sgeEnInstitucion(id,()=>_consultaTramitesInst(id).forEach(r=>{ if(!soloDe||soloDe.includes(r.docenteId)) res.push(r); })); });
   return res.sort((a,b)=>(b.desde||'').localeCompare(a.desde||''));
 }
 function _consultaTramitesInst(instIdActual){
@@ -10110,7 +10119,7 @@ function renderConsultaTramites(){
       <div>${formGroup('CUE',inputH('cf-estab-cue','text',f.estabCue,'Ingrese CUE'))}</div>
       <div>${formGroup('Nombre',inputH('cf-estab-nombre','text',f.estabNombre,'Nombre del establecimiento'))}</div>
     </div>
-    <div style="font-size:11px;color:#94a3b8">${currentUser&&currentUser.rol==='admin'?'Se buscan los trámites de todas las instituciones.':`Se buscan los trámites de ${inst?.nombre||'la institución activa'}.`} Cualquier campo sirve solo.</div>`;
+    <div style="font-size:11px;color:#94a3b8">${currentUser&&currentUser.rol==='admin'?'Se buscan los trámites de todas las instituciones.':`Se buscan los trámites de ${inst?.nombre||'la institución activa'} y tus propios trámites en las otras instituciones donde trabajás.`} Cualquier campo sirve solo.</div>`;
 
   const bodyTramite=`
     <div class="form-grid-3">
