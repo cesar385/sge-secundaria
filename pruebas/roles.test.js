@@ -173,6 +173,11 @@ E("(function(){const a=DB.alumnos.find(x=>x.estado==='activo'); a.curso='CL - Op
 ok(E("aduAlumnosCurso('CL - Operador Informático Básico - UP Nº 8 - Noche').length")>=1,'el cuadro incluye alumnos que ya finalizaron el cursado');
 E("(function(){const d0=DB.docentes[0]; DB.designaciones.push({id:5550001,docenteId:d0.id,nroPlaza:'990001',cargo:'Profesor',materia:'Historia',curso:'1°A',horas:3,desde:'2025-03-01',hasta:'2025-12-31',estado:'finalizada'},{id:5550002,docenteId:d0.id,nroPlaza:'990002',cargo:'Profesor',materia:'Química',desde:'2026-03-01',estado:'anulada'},{id:5550003,docenteId:d0.id,nroPlaza:'990003',cargo:'Profesor',materia:'Física',desde:'2026-03-01',estado:'activa'}); legajoServSubtab='historicos'; window._h=renderServiciosSageLegajo(d0.id,d0,[],[],[],'admin');})()");
 ok(E("_h.includes('990001')&&!_h.includes('990002')&&!_h.includes('990003')"),'servicios históricos: solo los finalizados (sin actuales, anulados ni rechazados)');
+E("(function(){for(let k=0;k<60;k++) DB.alumnos.push({id:7770000+k,nombre:'ZZ PRUEBA '+String(k).padStart(2,'0'),dni:'500000'+k,curso:'9°Z - Mañana',estado:'activo'});})()");
+E("_aluF={tab:'activo',curso:'9°Z - Mañana',q:'',pag:1}; window._ha=renderAlumnos();");
+ok(E("(_ha.match(/ZZ PRUEBA/g)||[]).length")===25&&E("_ha.includes('Página 1 de 3')"),'alumnos: paginación de 25 por página');
+E("aluBuscar('500000'+'59')"); ok(E("_tablaAlumnosHTML().includes('ZZ PRUEBA 59')&&!_tablaAlumnosHTML().includes('ZZ PRUEBA 01')"),'alumnos: búsqueda por DNI');
+E("DB.alumnos=DB.alumnos.filter(a=>!(a.id>=7770000&&a.id<7770060)); _aluF={tab:'activo',curso:'',q:'',pag:1};");
 ok(E("[aduPct('0'),aduPct('95'),aduPct('77 %'),aduPct(''),aduPct('33%')].join('|')")==='0%|95%|77%||33%','la asistencia lleva el signo %');
 luaF={};
 E("luaF={bnC:'A - 1°UP8 - Noche'}");

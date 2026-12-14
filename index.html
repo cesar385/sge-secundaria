@@ -7949,44 +7949,77 @@ const LEGAJO_TABS = [
   {id:'obs',       icon:'📝', label:'Observaciones'},
 ];
 
-function renderAlumnos(buscar=''){
-  let data=DB.alumnos;
-  if(buscar) data=data.filter(a=>a.nombre.toLowerCase().includes(buscar.toLowerCase()));
-
-  const docsCols=[
-    {key:'nombre',  label:'Alumno/a'},
-    {key:'dni',     label:'DNI'},
-    {key:'curso',   label:'Curso'},
-    {key:'fechaNac',label:'Nacimiento', render:r=>fmtDate(r.fechaNac)},
-    {key:'estado',  label:'Estado',     render:r=>badge(r.estado)},
-    {key:'docs',    label:'Docs.',      render:r=>{
-      const ok=[r.docDNI,r.docPartida,r.docVacunas,r.docFoto].filter(Boolean).length;
-      const color=ok===4?'#166534':ok>=2?'#854d0e':'#991b1b';
-      return `<span style="font-weight:700;color:${color}">${ok}/4</span>`;
-    }},
-    {key:'acc', label:'Acciones', render:r=>`
-      <div style="display:flex;gap:5px;flex-wrap:wrap">
-        <button class="btn btn-primary btn-sm" onclick="abrirLegajo(${r.id})">📋 Ver Legajo</button>
-        ${r.estado==='activo'?`<button class="btn btn-danger btn-sm" onclick="bajaAlumno(${r.id})">Baja</button>`:''}
+// Lista de alumnos con pestañas por estado, filtro por curso, buscador y
+// paginación (para que no crezca indefinidamente hacia abajo).
+const ALU_POR_PAGINA=25;
+let _aluF={tab:'activo', curso:'', q:'', pag:1};
+function _aluDocs(r){ return [r.docDNI,r.docPartida,r.docVacunas,r.docFoto].filter(Boolean).length; }
+function _aluFiltrados(){
+  const q=String(_aluF.q||'').toLowerCase().trim(), qn=q.replace(/\D/g,'');
+  return (DB.alumnos||[]).filter(a=>{
+    if(_aluF.tab==='activo'&&a.estado!=='activo') return false;
+    if(_aluF.tab==='egresado'&&a.estado!=='egresado') return false;
+    if(_aluF.tab==='otros'&&(a.estado==='activo'||a.estado==='egresado')) return false;
+    if(_aluF.tab==='sindocs'&&!(a.estado==='activo'&&_aluDocs(a)<4)) return false;
+    if(_aluF.curso&&a.curso!==_aluF.curso) return false;
+    if(q){ const nom=String(a.nombre||'').toLowerCase(); if(!nom.includes(q)&&!(qn&&String(a.dni||'').replace(/\D/g,'').includes(qn))) return false; }
+    return true;
+  }).sort((x,y)=>String(x.nombre||'').localeCompare(String(y.nombre||''),'es'));
+}
+function _tablaAlumnosHTML(){
+  const data=_aluFiltrados(), total=data.length;
+  const paginas=Math.max(1,Math.ceil(total/ALU_POR_PAGINA));
+  if(_aluF.pag>paginas) _aluF.pag=paginas; if(_aluF.pag<1) _aluF.pag=1;
+  const ini=(_aluF.pag-1)*ALU_POR_PAGINA, pagina=data.slice(ini,ini+ALU_POR_PAGINA);
+  const cols=[
+    {key:'nombre', label:'Alumno/a', render:r=>`<div class="persona-celda"><div class="nom">${r.nombre||'—'}</div><div class="sub">DNI ${r.dni||'—'}${r.fechaNac?` · Nac. ${fmtDate(r.fechaNac)}`:''}</div></div>`},
+    {key:'curso',  label:'Curso', render:r=>`<span style="font-size:13px;font-weight:600;color:#334155">${r.curso||'—'}</span>`},
+    {key:'estado', label:'Estado', render:r=>badge(r.estado)},
+    {key:'docs',   label:'Docs.', render:r=>{ const ok=_aluDocs(r); const color=ok===4?'#166534':ok>=2?'#854d0e':'#991b1b';
+      return `<span style="font-weight:700;color:${color}" title="DNI, partida, vacunas y foto">${ok}/4</span>`; }},
+    {key:'acc', label:'', render:r=>`<div class="acc-fila">
+        <button class="btn btn-primary btn-sm" onclick="abrirLegajo(${r.id})">📋 Legajo</button>
+        ${r.estado==='activo'?menuAcciones([{label:'🚫 Dar de baja', peligro:true, onclick:`bajaAlumno(${r.id})`}]):''}
       </div>`},
   ];
-
-  // Alertas documentación incompleta
-  const sinDocs=DB.alumnos.filter(a=>a.estado==='activo'&&([a.docDNI,a.docPartida,a.docVacunas,a.docFoto].filter(Boolean).length<4)).length;
-  const alertaHTML=sinDocs?`<div class="alert-warning" style="margin-bottom:16px">
-    ⚠️  <strong>${sinDocs} alumno${sinDocs>1?'s':''}</strong> con documentación incompleta — revisá la columna <em>Docs.</em>
-  </div>`:'';
-
-  return `${sectionHeader('Gestión de Alumnos — Legajos',`<button class="btn btn-success" onclick="openAltaAlumno()">+ Nuevo Alumno</button>`)}
-    ${alertaHTML}
-    <input class="search-input" placeholder="🔍 Buscar alumno..." value="${buscar}"
-      oninput="document.querySelector('.main-content').innerHTML=renderAlumnos(this.value)">
-    <div class="table-wrap">${tableHTML(docsCols,data,'Sin alumnos registrados')}</div>`;
+  const btn=(lbl,pg,dis)=>`<button class="btn btn-ghost btn-sm" ${dis?'disabled':''} onclick="aluIrPagina(${pg})">${lbl}</button>`;
+  const pager=paginas>1?`<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px">
+      <span style="font-size:12px;color:#64748b">Mostrando ${ini+1}–${Math.min(ini+ALU_POR_PAGINA,total)} de ${total}</span>
+      <div style="display:flex;gap:6px;align-items:center">${btn('« Primera',1,_aluF.pag===1)}${btn('‹ Anterior',_aluF.pag-1,_aluF.pag===1)}
+        <span style="font-size:12.5px;font-weight:700;color:#334155;padding:0 6px">Página ${_aluF.pag} de ${paginas}</span>
+        ${btn('Siguiente ›',_aluF.pag+1,_aluF.pag===paginas)}${btn('Última »',paginas,_aluF.pag===paginas)}</div></div>`:'';
+  return `<div style="font-size:12px;color:#64748b;margin:0 0 8px">${total} alumno${total!==1?'s':''}${_aluF.curso?` en ${_aluF.curso}`:''}${_aluF.q?` para “${String(_aluF.q).replace(/[<>&"]/g,'')}”`:''}</div>
+    <div class="table-wrap tabla-compacta">${tableHTML(cols,pagina,_aluF.q||_aluF.curso?'Ningún alumno coincide con el filtro':'No hay alumnos en esta categoría')}</div>${pager}`;
 }
+function renderAlumnos(buscar){
+  if(typeof buscar==='string') _aluF.q=buscar;
+  const A=DB.alumnos||[];
+  const conteo={activo:A.filter(a=>a.estado==='activo').length, egresado:A.filter(a=>a.estado==='egresado').length,
+    otros:A.filter(a=>a.estado!=='activo'&&a.estado!=='egresado').length, sindocs:A.filter(a=>a.estado==='activo'&&_aluDocs(a)<4).length, todos:A.length};
+  const nombres={activo:'Activos',egresado:'Egresados',otros:'Bajas / inactivos',sindocs:'Docs. incompletos',todos:'Todos'};
+  const tabsHTML=Object.keys(nombres).map(t=>`<button class="tab-btn${_aluF.tab===t?' active':''}" onclick="aluTab('${t}')">${nombres[t]}<span class="cnt">${conteo[t]}</span></button>`).join('');
+  const cursos=[...new Set(A.map(a=>a.curso).filter(Boolean))].sort((x,y)=>x.localeCompare(y,'es'));
+  const esc=t=>String(t||'').replace(/"/g,'&quot;');
+  return `${sectionHeader('Gestión de Alumnos — Legajos',`<button class="btn btn-success" onclick="openAltaAlumno()">+ Nuevo Alumno</button>`)}
+    <div class="tabs">${tabsHTML}</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+      <input class="search-input" id="buscar-alumnos" style="flex:1;min-width:220px;margin:0" placeholder="🔍 Buscar por nombre o DNI…" value="${esc(_aluF.q)}" oninput="aluBuscar(this.value)">
+      <select class="form-input" style="width:auto;min-width:200px" onchange="aluCurso(this.value)">
+        <option value="">Todos los cursos</option>${cursos.map(c=>`<option value="${esc(c)}"${c===_aluF.curso?' selected':''}>${c}</option>`).join('')}
+      </select>
+    </div>
+    <div id="lista-alumnos">${_tablaAlumnosHTML()}</div>`;
+}
+function _aluRefrescarTabla(){ const el=document.getElementById('lista-alumnos'); if(el) el.innerHTML=_tablaAlumnosHTML(); else navigate('alumnos'); }
+function aluBuscar(q){ _aluF.q=q; _aluF.pag=1; _aluRefrescarTabla(); }
+function aluCurso(c){ _aluF.curso=c; _aluF.pag=1; _aluRefrescarTabla(); }
+function aluTab(t){ _aluF.tab=t; _aluF.pag=1; document.querySelector('.main-content').innerHTML=renderAlumnos(); }
+function aluIrPagina(n){ _aluF.pag=n; _aluRefrescarTabla(); const el=document.getElementById('lista-alumnos'); if(el) el.scrollIntoView({block:'start',behavior:'smooth'}); }
 
 function bajaAlumno(id){
   if(!confirm('¿Confirmar baja de este alumno?')) return;
   DB.alumnos.find(a=>a.id===id).estado='inactivo';
+  guardarEstado();
   navigate('alumnos');
 }
 
