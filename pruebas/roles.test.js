@@ -190,6 +190,7 @@ ok(E("_tp.querySelectorAll('tbody tr:not(.pg-oculta)').length")===5,'todas las l
 E("_tp.querySelector('.sge-pager select').value='10'; _tp.querySelector('.sge-pager select').dispatchEvent(new Event('change',{bubbles:true}))");
 E("(function(){const d0=DB.docentes[0]; DB.designaciones.push({id:5560001,docenteId:d0.id,nroPlaza:'990010',materia:'OPERADOR INFORMATICO BASICO',curso:'CL - Operador Informático Básico - UP Nº 8 - Noche',estado:'activa'}); window._cap=aduCapacitador('CL - Operador Informático Básico - UP Nº 8 - Noche','Operador Informático Básico','lua'); window._d0=aduNombreDocente(d0);})()");
 ok(E("_cap===_d0&&!!_cap"),'cuadro: encuentra al Capacitador/a aunque la materia esté en mayúsculas y sin acentos');
+ok(E("[luaMotivoDesdeCuadro({estado:'Aprobado',obs:'EGRESÓ'}),luaMotivoDesdeCuadro({estado:'No Aprobado',obs:'Abandonó (Traslado)'}),luaMotivoDesdeCuadro({estado:'No Aprobado',obs:'Nunca Asistió'}),luaMotivoDesdeCuadro({estado:'En Proceso',obs:''})].join('|')")==='Egreso|Abandono|Libre por inasistencias|','finalización: motivo sugerido desde el cuadro de calificación');
 ok(E("[aduPct('0'),aduPct('95'),aduPct('77 %'),aduPct(''),aduPct('33%')].join('|')")==='0%|95%|77%||33%','la asistencia lleva el signo %');
 luaF={};
 E("luaF={bnC:'A - 1°UP8 - Noche'}");

@@ -15246,14 +15246,47 @@ function luaAplicarMotivo(a,motivo){
   else if(['Abandono','Baja por fallecimiento','Libre por inasistencias'].includes(motivo)) a.estado='inactivo';
   else a.estado='activo';
 }
+// Condición final de cada alumno según el Cuadro de Calificación del curso
+// (del año en curso): {alumnoId: {estado, obs, asistencia}}.
+function luaCondicionCuadro(curso){
+  aduEnsure(); const y=luaAnio(), res={};
+  DB.calificacionesAdultos.filter(r=>r.curso===curso&&Number(r.anio)===Number(y)&&r.alumnoId!=null).forEach(r=>{
+    const prev=res[r.alumnoId]; if(!prev||(r.estado&&!prev.estado)) res[r.alumnoId]={estado:r.estado||'',obs:r.obs||'',asistencia:r.asistencia||''};
+  });
+  return res;
+}
+// Qué motivo de finalización corresponde a la condición del cuadro.
+function luaMotivoDesdeCuadro(r){
+  if(!r) return '';
+  const o=String(r.obs||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+  if(/fallec/.test(o)) return 'Baja por fallecimiento';
+  if(/pase|traslad/.test(o)&&!/abandon/.test(o)) return 'Pase a otra jurisdiccion'.replace('jurisdiccion','jurisdicción');
+  if(/abandon/.test(o)) return 'Abandono';
+  if(/libre|nunca asist|inasist/.test(o)) return 'Libre por inasistencias';
+  if(/egres/.test(o)||r.estado==='Aprobado') return 'Egreso';
+  if(r.estado==='No Aprobado') return 'Desaprobacion de año';
+  return '';
+}
 function luaFinal(){
   const c=luaF.finC||'', mo=luaF.finM||'';
   let html=luaCard('Finalización de cursado — actualizá el estado de los estudiantes al finalizar el ciclo escolar',
     `<div class="form-grid-2">${formGroup('Curso / división',luaSel('lua-fin-c',luaCursoOpts(c),c,"luaSet('finC',this.value)"))}
      ${formGroup('Indique cómo ha concluido el cursado',luaSel('lua-fin-m',luaOpts(LUA_MOTIVOS,mo,'— Seleccioná —'),mo,"luaSet('finM',this.value)"))}</div>`);
   if(c&&mo){
-    const al=DB.alumnos.filter(a=>a.curso===c&&luaCursando(a));
-    html+=luaCard(`Estudiantes cursando en ${luaEsc(c)} → «${luaEsc(mo)}»`,al.length?`<table><thead><tr><th></th><th>Documento</th><th>Alumno</th></tr></thead><tbody>${al.map(a=>`<tr><td><input type="checkbox" class="lua-fin" value="${a.id}"></td><td>${luaEsc(a.dni)}</td><td>${luaEsc(a.nombre)}</td></tr>`).join('')}</tbody></table><button class="btn btn-success" style="margin-top:12px" onclick="luaFinalGrabar()">Grabar</button>`:'<div class="empty-msg">No hay alumnos cursando en esa división.</div>');
+    // Cursos de adultos / capacitación: se trae la condición final del Cuadro
+    // de Calificación y se tildan solos los que corresponden al motivo elegido.
+    const adultos=esCursoAdultos(c);
+    const al=adultos?aduAlumnosCurso(c):DB.alumnos.filter(a=>a.curso===c&&luaCursando(a));
+    const cond=adultos?luaCondicionCuadro(c):{};
+    const sugerido=a=>adultos&&luaMotivoDesdeCuadro(cond[a.id])===mo;
+    const marcados=al.filter(sugerido).length;
+    const sit=a=>{ const m=luaMovActual(a); return m&&m.estado==='En transición'?`<span style="font-size:11.5px;color:#64748b">Finalizado: ${luaEsc(m.motivo||'—')}</span>`:'<span style="font-size:11.5px;color:#166534">Cursando</span>'; };
+    const condTxt=a=>{ const r=cond[a.id]; if(!r) return '<span style="color:#94a3b8;font-size:12px">Sin cargar</span>';
+      const col={'Aprobado':'#166534','No Aprobado':'#991b1b','En Proceso':'#92400e'}[r.estado]||'#334155';
+      return `<strong style="color:${col}">${luaEsc(r.estado||'—')}</strong>${r.obs?` <span style="font-size:11.5px;color:#475569">· ${luaEsc(r.obs)}</span>`:''}${r.asistencia?` <span style="font-size:11.5px;color:#94a3b8">· Asist. ${luaEsc(aduPct(r.asistencia))}</span>`:''}`; };
+    const filas=al.map(a=>`<tr><td><input type="checkbox" class="lua-fin" value="${a.id}"${sugerido(a)?' checked':''}></td><td>${luaEsc(a.dni)}</td><td>${luaEsc(a.nombre)}</td>${adultos?`<td>${condTxt(a)}</td><td>${sit(a)}</td>`:''}</tr>`).join('');
+    const ayuda=adultos?luaNota(`Condición traída del <strong>Cuadro de Calificación ${luaAnio()}</strong>. ${marcados?`Se tildaron <strong>${marcados}</strong> estudiante(s) cuya condición corresponde a «${luaEsc(mo)}»; revisá antes de grabar.`:`Ningún estudiante tiene en el cuadro una condición que corresponda a «${luaEsc(mo)}».`}`):'';
+    html+=ayuda+luaCard(`Estudiantes ${adultos?'del curso':'cursando en'} ${luaEsc(c)} → «${luaEsc(mo)}»`,al.length?`<div style="overflow-x:auto"><table><thead><tr><th><input type="checkbox" title="Tildar todos" onchange="document.querySelectorAll('.lua-fin').forEach(x=>x.checked=this.checked)"></th><th>Documento</th><th>Alumno</th>${adultos?'<th>Cuadro de Calificación</th><th>Situación actual</th>':''}</tr></thead><tbody>${filas}</tbody></table></div><button class="btn btn-success" style="margin-top:12px" onclick="luaFinalGrabar()">Grabar</button>`:'<div class="empty-msg">No hay estudiantes en este curso.</div>');
   }
   return html;
 }
