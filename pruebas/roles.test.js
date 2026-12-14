@@ -216,6 +216,8 @@ ok(E("evaluarCargaAgente(_dC.id,{cargo:'Profesor/a',horas:24,desde:'2026-03-01'}
 ok(E("evaluarCargaAgente(_dC.id,{cargo:'Profesor/a',horas:24,desde:'2019-03-01',hasta:'2019-12-31'}).nivel")==='ok','carga: período pasado sin superposición se puede registrar');
 E("window._pr=window.prompt; window.prompt=()=>'Resolución 123/26'; window._okJ=confirmarCargaAgente(_dC.id,{cargo:'Profesor/a',horas:24,desde:'2026-03-01'}); window._jc=sgeTomarJustifCarga(); window.prompt=window._pr;");
 ok(E("_okJ===true&&_jc&&_jc.texto==='Resolución 123/26'"),'carga: modificación justificada se registra con la justificación');
+E("(function(){const d0=DB.docentes[0]; DB.designaciones.push({id:5550009,docenteId:d0.id,nroPlaza:'990009',cargo:'Profesor/a Suplente',materia:'OPERADOR AVANZADO',horas:10,desde:'2025-03-07',hasta:'2025-12-31',estado:'activa',caracter:'Sup. Término Fijo'}); legajoServSubtab='historicos'; window._hh=renderServiciosSageLegajo(d0.id,d0,[],[],[],'admin'); legajoServSubtab='actuales'; window._ha2=renderServiciosSageLegajo(d0.id,d0,DB.designaciones.filter(x=>x.docenteId===d0.id&&x.estado==='activa'),[],[],'admin');})()");
+ok(E("_hh.includes('990009')&&_hh.includes('PROFESOR/A SUPLENTE')&&_hh.includes('Servicios Históricos')&&!_ha2.includes('990009')"),'designación con fecha de baja pasada: va a Servicios históricos (formato agrupado), no a actuales');
 ok(E("[aduPct('0'),aduPct('95'),aduPct('77 %'),aduPct(''),aduPct('33%')].join('|')")==='0%|95%|77%||33%','la asistencia lleva el signo %');
 luaF={};
 E("luaF={bnC:'A - 1°UP8 - Noche'}");

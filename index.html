@@ -567,7 +567,7 @@ function bloquesServiciosActualesAgente(user, docRef){
       orden.push(v.institucionId);
     }
     (data.designaciones||[])
-      .filter(d=>d.docenteId===v.docenteId && (d.estado==='activa'||d.estado==='licencia'))
+      .filter(d=>d.docenteId===v.docenteId && sgeDesigVigente(d))
       .sort((a,b)=>(b.desde||'').localeCompare(a.desde||''))
       .forEach(d=>{
         const pl=(data.plazas||[]).find(p=>p.nroPlaza===d.nroPlaza);
@@ -1395,7 +1395,14 @@ function abrevTurno(t){
   return m[t]||(t?t[0].toUpperCase():'—');
 }
 // bloques: [{titulo: 'NOMBRE INSTITUCIÓN', items:[{id,cargo,caracter,nroPlaza,horas,materia,curso,desde,hasta,nivel,programa,turno}]}]
-function tablaServiciosActualesSage(bloques, volverExpr){
+// ¿Designación vigente? Activa o en licencia y sin fecha de baja ya pasada.
+function sgeDesigVigente(d){
+  if(!d||(d.estado!=='activa'&&d.estado!=='licencia')) return false;
+  const hoy=new Date().toISOString().split('T')[0];
+  return !d.hasta||String(d.hasta).slice(0,10)>=hoy;
+}
+function tablaServiciosActualesSage(bloques, volverExpr, opts){
+  opts=opts||{};
   const headCols=['','Encabezado','Hs','Asignatura','S.R.','PP','Nivel','Programa','Div','Turno','F Desig','F Baja'];
   const theadHTML=`<tr>${headCols.map(c=>`<th style="padding:8px 10px;background:#e2e8f0;color:#334155;font-weight:800;font-size:11.5px;text-align:${c===''||c==='Hs'?'center':'left'};white-space:nowrap;border-bottom:2px solid #cbd5e1">${c}</th>`).join('')}</tr>`;
   const filterRowHTML=`<tr style="background:#fff">${headCols.map(c=>`<td style="padding:4px 6px;border-bottom:1px solid #e2e8f0">${c?'<input class="form-input" style="padding:5px 7px;font-size:11px;width:100%">':''}</td>`).join('')}</tr>`;
@@ -1409,7 +1416,7 @@ function tablaServiciosActualesSage(bloques, volverExpr){
     bodyRowsHTML+=`<tr><td colspan="14" style="padding:7px 10px;font-weight:800;color:#0e7490;background:#ecfeff;border-top:2px solid #a5f3fc">${(bloque.titulo||'—').toUpperCase()}</td></tr>`;
     const items=bloque.items||[];
     if(!items.length){
-      bodyRowsHTML+=`<tr><td colspan="14" style="padding:16px;text-align:center;color:#94a3b8">Sin designaciones activas</td></tr>`;
+      bodyRowsHTML+=`<tr><td colspan="14" style="padding:16px;text-align:center;color:#94a3b8">${opts.vacio||'Sin designaciones activas'}</td></tr>`;
       return;
     }
     hayItems=true;
@@ -1464,7 +1471,7 @@ function tablaServiciosActualesSage(bloques, volverExpr){
     bodyRowsHTML+=`<tr style="background:#1a3a5c;color:#fff"><td style="color:#fff"></td><td style="color:#fff!important;padding:8px 10px;font-weight:900">Total general</td><td style="color:#fff!important;padding:8px 10px;text-align:center;font-weight:900">${granTotalHs}</td><td colspan="9" style="color:#fff!important;padding:8px 10px;font-size:11px;font-weight:600">${bloques.length} instituciones</td></tr>`;
   }
   return `
-    <div style="font-weight:800;color:#fff;background:#1a3a5c;padding:8px 14px;font-size:13px">Servicios Actuales</div>
+    <div style="font-weight:800;color:#fff;background:#1a3a5c;padding:8px 14px;font-size:13px">${opts.titulo||'Servicios Actuales'}</div>
     <div style="overflow-x:auto">
       <table style="width:100%;border-collapse:collapse;font-size:12px">
         <thead>${theadHTML}${filterRowHTML}</thead>
@@ -9299,7 +9306,7 @@ function renderMisDesig(){
   const rowAttrsDesig = r=>`ondblclick="verDetalleDesig(${r.id})" style="cursor:pointer" title="Doble clic para ver más detalles"`;
 
   // Servicios Actuales: designaciones vigentes (activas o en licencia)
-  const actuales   = des.filter(d=>d.estado==='activa'||d.estado==='licencia').sort((a,b)=>b.desde.localeCompare(a.desde));
+  const actuales   = des.filter(sgeDesigVigente).sort((a,b)=>b.desde.localeCompare(a.desde));
   // Servicios Históricos: designaciones finalizadas/dadas de baja
   const historicos = des.filter(sgeEsServicioFinalizado).sort((a,b)=>b.desde.localeCompare(a.desde));
 
@@ -11900,7 +11907,11 @@ function cambiarSubtabServiciosLegajo(personaId, subtabId, origen='admin'){
 // Servicios finalizados: designaciones que ya terminaron (finalizada, baja,
 // cesada…). No cuentan las vigentes ni las pendientes, anuladas o rechazadas.
 const SGE_DESIG_NO_HISTORICAS=['activa','licencia','pendiente','anulada','rechazada'];
-function sgeEsServicioFinalizado(d){ return !!d && !SGE_DESIG_NO_HISTORICAS.includes(d.estado); }
+// También las que siguen «activas» pero cuya fecha de baja ya pasó.
+function sgeEsServicioFinalizado(d){
+  if(!d||['pendiente','anulada','rechazada'].includes(d.estado)) return false;
+  return !sgeDesigVigente(d);
+}
 function sgeServiciosFinalizadosLegajo(personaId, persona, origen, fallback){
   let vinc=[{institucionId:currentInstitucionId, docenteId:personaId}];
   try{
@@ -11952,7 +11963,7 @@ function renderServiciosSageLegajo(personaId, persona, desigActivas, desigHistAr
   if(legajoServSubtab==='actuales' && Array.isArray(bloquesActuales) && bloquesActuales.length){
     tablaHTML = tablaServiciosActualesSage(bloquesActuales, volverExpr);
   } else if(legajoServSubtab==='actuales'){
-    const itemsSage = desigActivas.map(d=>{
+    const itemsSage = desigActivas.filter(sgeDesigVigente).map(d=>{
       const pl=DB.plazas.find(p=>p.nroPlaza===d.nroPlaza);
       return {...d, nivel:(inst&&inst.nivel?inst.nivel:'Secundario'), programa:`${String(inst&&inst.id||1).padStart(2,'0')}-3`, turno: pl?pl.turno:(d.turno||'')};
     });
@@ -11965,64 +11976,16 @@ function renderServiciosSageLegajo(personaId, persona, desigActivas, desigHistAr
     const theadHTML=`<tr>${headCols.map(c=>`<th style="padding:8px 10px;background:#e2e8f0;color:#334155;font-weight:800;font-size:11.5px;text-align:${c===''||c==='Hs'?'center':'left'};white-space:nowrap;border-bottom:2px solid #cbd5e1">${c}</th>`).join('')}</tr>`;
     const filterRowHTML=`<tr style="background:#fff">${headCols.map(c=>`<td style="padding:4px 6px;border-bottom:1px solid #e2e8f0">${c?'<input class="form-input" style="padding:5px 7px;font-size:11px;width:100%">':''}</td>`).join('')}</tr>`;
 
-    let rowsHTML='';
-    let totalFilas=0;
-    // Todos los servicios finalizados del agente, en todas las instituciones
-    // (no los actuales, ni pendientes, anulados o rechazados).
-    sgeServiciosFinalizadosLegajo(personaId, persona, origen, desigHist).forEach(blq=>{
-      rowsHTML+=`<tr><td colspan="12" style="padding:7px 10px;font-weight:800;color:#334155;font-size:12px;background:#f1f5f9">${(blq.inst&&blq.inst.nombre?blq.inst.nombre:'—').toUpperCase()}${blq.inst&&blq.inst.cue?'('+blq.inst.cue+')':''}</td></tr>`;
-      blq.items.forEach(d=>{
-        const pl=(blq.data.plazas||[]).find(p=>p.nroPlaza===d.nroPlaza);
-        const codS=`2${String(d.id).padStart(7,'0')}`;
-        totalFilas++;
-        rowsHTML+=`<tr style="border-bottom:1px solid #f1f5f9">
-          <td style="padding:6px 10px;text-align:center;cursor:pointer;color:#0e7490;font-weight:800" onclick="_histPlazaReturnFn=()=>{${volverExpr}};verHistorialPlaza('${d.nroPlaza}', ${JSON.stringify(blq.instId)})" title="Ver historial de la plaza">+</td>
-          <td style="padding:6px 10px;font-size:11.5px;color:#1e40af;line-height:1.5">
-            <div>P: ${d.nroPlaza||'—'}</div>
-            <div>S: ${codS}</div>
-          </td>
-          <td style="padding:6px 10px">${(d.cargo||'—').toUpperCase()}</td>
-          <td style="padding:6px 10px">${(blq.inst&&blq.inst.nivel?blq.inst.nivel:'Secundario').toUpperCase()}</td>
-          <td style="padding:6px 10px">${d.nroPlaza||'—'}</td>
-          <td style="padding:6px 10px">${abrevSR(d.caracter)}</td>
-          <td style="padding:6px 10px;text-align:center">${abrevTurno(pl?pl.turno:'')}</td>
-          <td style="padding:6px 10px">${d.curso||'—'}</td>
-          <td style="padding:6px 10px;text-align:center">${d.horas||0}</td>
-          <td style="padding:6px 10px">${d.materia||'S/D'}</td>
-          <td style="padding:6px 10px;white-space:nowrap">${fmtDate(d.desde)}</td>
-          <td style="padding:6px 10px;white-space:nowrap">${d.hasta?fmtDate(d.hasta):'—'}</td>
-        </tr>`;
-      });
-    });
-    otrasFinal.forEach(oi=>{
-      rowsHTML+=`<tr><td colspan="12" style="padding:7px 10px;font-weight:800;color:#334155;font-size:12px;background:#f1f5f9">${(oi.nombre||'—').toUpperCase()}</td></tr>`;
-      totalFilas++;
-      rowsHTML+=`<tr style="border-bottom:1px solid #f1f5f9">
-        <td style="padding:6px 10px;text-align:center;color:#cbd5e1">—</td>
-        <td style="padding:6px 10px;font-size:11.5px;color:#94a3b8">—</td>
-        <td style="padding:6px 10px">${(oi.cargo||'—').toUpperCase()}</td>
-        <td style="padding:6px 10px">—</td>
-        <td style="padding:6px 10px">—</td>
-        <td style="padding:6px 10px">—</td>
-        <td style="padding:6px 10px;text-align:center">—</td>
-        <td style="padding:6px 10px">—</td>
-        <td style="padding:6px 10px;text-align:center">${oi.horas||0}</td>
-        <td style="padding:6px 10px">${oi.materia||'S/D'}</td>
-        <td style="padding:6px 10px;white-space:nowrap">${fmtDate(oi.desde)}</td>
-        <td style="padding:6px 10px;white-space:nowrap">${oi.hasta?fmtDate(oi.hasta):'—'}</td>
-      </tr>`;
-    });
-
-    tablaHTML=`
-      <div style="font-weight:800;color:#fff;background:#1a3a5c;padding:8px 14px;font-size:13px">Servicios Historicos</div>
-      <div style="overflow-x:auto">
-        <table class="no-pag" style="width:100%;border-collapse:collapse;font-size:12px">
-          <thead>${theadHTML}${filterRowHTML}</thead>
-          <tbody>
-            ${totalFilas?rowsHTML:`<tr><td colspan="12" style="padding:16px;text-align:center;color:#94a3b8">Sin servicios históricos registrados</td></tr>`}
-          </tbody>
-        </table>
-      </div>
+    // Todos los servicios finalizados del agente (en todas las instituciones),
+    // con el mismo formato agrupado que Servicios Actuales.
+    const bloquesH=sgeServiciosFinalizadosLegajo(personaId, persona, origen, desigHist).map(blq=>({
+      titulo:`${blq.inst&&blq.inst.nombre?blq.inst.nombre:'—'}${blq.inst&&blq.inst.tipo?' ('+blq.inst.tipo+')':''}`,
+      items:blq.items.map(d=>{ const pl=(blq.data.plazas||[]).find(p=>p.nroPlaza===d.nroPlaza);
+        return {...d,_institucionId:blq.instId,nivel:(blq.inst&&blq.inst.nivel?blq.inst.nivel:'Secundario'),programa:`${String(blq.instId||1).padStart(2,'0')}-3`,turno:pl?pl.turno:(d.turno||'')}; })
+    }));
+    otrasFinal.forEach(oi=>bloquesH.push({titulo:oi.nombre||'—',items:[{id:0,nroPlaza:'—',cargo:oi.cargo,horas:oi.horas,materia:oi.materia,desde:oi.desde,hasta:oi.hasta,caracter:oi.caracter||'',nivel:'',programa:'',turno:''}]}));
+    const totalFilas=bloquesH.reduce((a,b)=>a+b.items.length,0);
+    tablaHTML=tablaServiciosActualesSage(bloquesH.length?bloquesH:[{titulo:'—',items:[]}], volverExpr, {titulo:'Servicios Históricos', vacio:'Sin servicios históricos registrados'})+`
       <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 14px;border-top:1px solid #e2e8f0;font-size:11.5px;color:#64748b">
         <div style="display:flex;gap:14px">
           <span style="cursor:pointer" onclick="sgeImprimirSeccion(this)">🖨️ Imprimir</span>
