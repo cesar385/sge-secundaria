@@ -211,6 +211,11 @@ E("(function(){eliminarAlumno(_solA.id); document.getElementById('elim-conf').va
 ok(E("!DB.alumnos.some(a=>a.id===_solA.id)"),'gestión: puede eliminar un alumno');
 E("(function(){const d=DB.docentes[0]; legajoServSubtab='antiguedades'; const mc=document.querySelector('.main-content'); mc.innerHTML=renderServiciosSageLegajo(d.id,d,[],[],[],'admin'); window._mdi=mostrarDocumentoImprimible; mostrarDocumentoImprimible=(h,t)=>{window._impH=h;window._impT=t;}; sgeImprimirSeccion(mc.querySelector('.sge-imprimible span[onclick*=sgeImprimirSeccion]')); mostrarDocumentoImprimible=window._mdi; window._dImp=d;})()");
 ok(E("_impT.startsWith('Antiguedades')&&_impH.includes(String(_dImp.dni||'—'))&&_impH.includes('Ant. Pura : Docente')&&!_impH.includes('Servicios Actuales')&&!_impH.includes('🖨️')"),'legajo: imprime solo la sección elegida con los datos del agente');
+E("(function(){const d={id:9970001,nombre:'CARGA, PRUEBA',dni:'97000001'}; DB.docentes.push(d); DB.designaciones.push({id:9970002,docenteId:d.id,cargo:'Director/a',horas:0,desde:'2022-04-11',estado:'activa'}); window._dC=d;})()");
+ok(E("evaluarCargaAgente(_dC.id,{cargo:'Profesor/a',horas:24,desde:'2026-03-01'}).nivel")==='error','carga: director + 24 hs vigentes supera el límite');
+ok(E("evaluarCargaAgente(_dC.id,{cargo:'Profesor/a',horas:24,desde:'2019-03-01',hasta:'2019-12-31'}).nivel")==='ok','carga: período pasado sin superposición se puede registrar');
+E("window._pr=window.prompt; window.prompt=()=>'Resolución 123/26'; window._okJ=confirmarCargaAgente(_dC.id,{cargo:'Profesor/a',horas:24,desde:'2026-03-01'}); window._jc=sgeTomarJustifCarga(); window.prompt=window._pr;");
+ok(E("_okJ===true&&_jc&&_jc.texto==='Resolución 123/26'"),'carga: modificación justificada se registra con la justificación');
 ok(E("[aduPct('0'),aduPct('95'),aduPct('77 %'),aduPct(''),aduPct('33%')].join('|')")==='0%|95%|77%||33%','la asistencia lleva el signo %');
 luaF={};
 E("luaF={bnC:'A - 1°UP8 - Noche'}");

@@ -6183,7 +6183,9 @@ function cargaVigenteAgente(docenteId, opts={}){
   if(!conjuntos.length) conjuntos.push({data:DB, docId:docenteId, inst:INSTITUCIONES.find(i=>i.id===currentInstitucionId)});
   conjuntos.forEach(({data,docId,inst})=>{
     const plazasCargo=new Set();
-    (data.designaciones||[]).filter(d=>d.docenteId===docId&&(d.estado==='activa'||d.estado==='licencia')&&!(data===DB&&d.id===opts.excludeDesigId)).forEach(d=>{
+    // Si se indica un período, sólo cuentan las designaciones que se superponen con él.
+    const p=opts.periodo, cruza=d=>!p||!p.desde||((!d.hasta||d.hasta>=p.desde)&&(!p.hasta||!d.desde||d.desde<=p.hasta));
+    (data.designaciones||[]).filter(d=>d.docenteId===docId&&(d.estado==='activa'||d.estado==='licencia')&&!(data===DB&&d.id===opts.excludeDesigId)&&cruza(d)).forEach(d=>{
       horas+=(parseInt(d.horas)||0);
       if(esCargoJerarquico(d.cargo)){ cargos.push(`${d.cargo}${inst?' ('+inst.nombre+')':''}`); plazasCargo.add(d.nroPlaza); }
     });
@@ -6196,7 +6198,7 @@ function cargaVigenteAgente(docenteId, opts={}){
 // Evalúa la carga proyectada si se suma una designación (cargo + horas).
 // Devuelve {nivel:'ok'|'aviso'|'error', msg}
 function evaluarCargaAgente(docenteId, nuevo={}){
-  const v0=cargaVigenteAgente(docenteId,{excludeDesigId:nuevo.excludeDesigId});
+  const v0=cargaVigenteAgente(docenteId,{excludeDesigId:nuevo.excludeDesigId, periodo:nuevo.desde?{desde:nuevo.desde,hasta:nuevo.hasta||''}:null});
   const cargos=v0.cargos.length + (esCargoJerarquico(nuevo.cargo)?1:0);
   const horas=v0.horas + (parseInt(nuevo.horas)||0);
   const resumen=`Cargos: ${cargos}${v0.cargos.length?' ('+v0.cargos.join(', ')+(esCargoJerarquico(nuevo.cargo)?' + '+nuevo.cargo:'')+')':(esCargoJerarquico(nuevo.cargo)?' ('+nuevo.cargo+')':'')} · Horas cátedra: ${horas}`;
@@ -6211,9 +6213,22 @@ function evaluarCargaAgente(docenteId, nuevo={}){
   return {nivel:'ok', cargos, horas, msg:resumen};
 }
 // Atajo para formularios: true si se puede seguir (pide confirmación en avisos)
+// Si supera el límite se puede registrar igual cuando es una designación con
+// fecha pasada o una modificación justificada: se pide la justificación y
+// queda guardada en el trámite (sgeTomarJustifCarga la entrega al guardar).
+let _justifCarga=null;
+function sgeTomarJustifCarga(){ const j=_justifCarga; _justifCarga=null; return j; }
 function confirmarCargaAgente(docenteId, nuevo){
+  _justifCarga=null;
   const r=evaluarCargaAgente(docenteId, nuevo);
-  if(r.nivel==='error'){ alert('No se puede registrar: '+r.msg); return false; }
+  if(r.nivel==='error'){
+    const hoy=new Date().toISOString().split('T')[0];
+    const pasada=!!(nuevo.hasta&&nuevo.hasta<hoy);
+    const txt=prompt(`⚠️ Supera el límite: ${r.msg}\n\n${pasada?'Es una designación con fecha pasada.':'Si es una modificación justificada (p. ej. resolución o autorización),'} escribí la justificación para registrarla igualmente. Queda registrada en el trámite.\n\nDejá vacío o cancelá para no registrarla.`, pasada?'Designación con fecha pasada (servicio ya cumplido)':'');
+    if(!txt||!txt.trim()) return false;
+    _justifCarga={texto:txt.trim(), control:r.msg, pasada, fecha:hoy, usuario:(currentUser&&currentUser.nombre)||''};
+    return true;
+  }
   if(r.nivel==='aviso') return confirm('⚠️ '+r.msg+'\n\n¿Continuar de todos modos?');
   return true;
 }
@@ -6241,8 +6256,9 @@ function controlesAntesDeAprobar(tipo, obj){
     }
     const repetido=DB.designaciones.some(d=>d.id!==obj.id&&d.nroPlaza===obj.nroPlaza&&d.estado==='activa');
     controles.push({ok:!repetido, txt:!repetido?'Control de Repetición de Cargos — Superado.':'Control de Repetición de Cargos — NO Superado (la plaza ya tiene un/a agente activo/a).'});
-    const carga=evaluarCargaAgente(obj.docenteId,{cargo:obj.cargo,horas:obj.horas,excludeDesigId:obj.id});
-    controles.push({ok:carga.nivel!=='error', txt:carga.nivel!=='error'?`Control de cargos y horas cátedra — Superado. ${carga.msg}`:`Control de cargos y horas cátedra — NO Superado. ${carga.msg}`});
+    const carga=evaluarCargaAgente(obj.docenteId,{cargo:obj.cargo,horas:obj.horas,excludeDesigId:obj.id,desde:obj.desde,hasta:obj.hasta});
+    const jc=obj.justificacionCarga;
+    controles.push({ok:carga.nivel!=='error'||!!jc, txt:carga.nivel!=='error'?`Control de cargos y horas cátedra — Superado. ${carga.msg}`:jc?`Control de cargos y horas cátedra — Superado con justificación: «${jc.texto}» (${jc.usuario||''}, ${fmtDate(jc.fecha)}). ${carga.msg}`:`Control de cargos y horas cátedra — NO Superado. ${carga.msg}`});
   } else if(tipo==='traslado'){
     const origenOk=DB.designaciones.some(d=>d.docenteId===obj.docenteId&&d.nroPlaza===obj.nroPlazaOrigen&&d.estado==='activa');
     controles.push({ok:origenOk, txt:origenOk?'Control de designación activa en plaza de origen — Superado.':'Control de designación activa en plaza de origen — NO Superado.'});
@@ -7805,7 +7821,7 @@ function saveDesig(){
       return;
     }
   }
-  if(!confirmarCargaAgente(docenteDestinoId,{cargo:v('f-cargo'),horas:v('f-horas')})) return;
+  if(!confirmarCargaAgente(docenteDestinoId,{cargo:v('f-cargo'),horas:v('f-horas'),desde:v('f-desde'),hasta:v('f-hasta')})) return;
   const titularId=v('f-titular')?parseInt(v('f-titular')):null;
   const desigTitId=v('f-desig-titular')?parseInt(v('f-desig-titular')):null;
 
@@ -7823,7 +7839,9 @@ function saveDesig(){
     // Rubro 8: documentación adosada al trámite (texto libre)
     docsAdjuntos:(document.getElementById('f-docs-adjuntos')?.value||'').trim(),
   };
+  const jc=sgeTomarJustifCarga(); if(jc) nuevaDesig.justificacionCarga=jc;
   registrarHistorial(nuevaDesig,'INGRESO FORMULARIO',`Pendiente de aprobación por un superior. Plazas asociadas: ${v('f-plaza')}.`);
+  if(jc) registrarHistorial(nuevaDesig,'EXCEPCIÓN DE CARGA HORARIA',`Registrada con justificación: ${jc.texto}. (${jc.control})`);
   DB.designaciones.push(nuevaDesig);
   // Si venía de un usuario nuevo, ya tiene su plaza: vincularlo a esta institución ahora mismo
   if(usuarioNuevoVinculado && !usuarioNuevoVinculado.institucionId){
@@ -7841,8 +7859,9 @@ function saveEditDesig(id){
   const motivoMod=(document.getElementById('f-md-motivo')?.value||'').trim();
   if(!motivoMod){ alert('Indicá el motivo de la modificación: queda registrado en el trámite.'); return; }
   if(antes.estado==='activa'||antes.estado==='licencia'||antes.estado==='pendiente'){
-    if(!confirmarCargaAgente(parseInt(v('f-doc')),{cargo:v('f-cargo'),horas:v('f-horas'),excludeDesigId:antes.id})) return;
+    if(!confirmarCargaAgente(parseInt(v('f-doc')),{cargo:v('f-cargo'),horas:v('f-horas'),excludeDesigId:antes.id,desde:v('f-desde'),hasta:v('f-hasta')})) return;
   }
+  const jcMod=sgeTomarJustifCarga();
   const horasAntes=antes.horas;
   const cargoAntes=antes.cargo;
   DB.designaciones[idx]={...antes,
@@ -7853,6 +7872,7 @@ function saveEditDesig(id){
     docsAdjuntos:(document.getElementById('f-docs-adjuntos')?.value||'').trim(),
   };
   const nueva=DB.designaciones[idx];
+  if(jcMod){ nueva.justificacionCarga=jcMod; registrarHistorial(nueva,'EXCEPCIÓN DE CARGA HORARIA',`Modificación registrada con justificación: ${jcMod.texto}. (${jcMod.control})`); }
   // Notificaciones por cambios relevantes
   if(nueva.horas!==horasAntes){
     const tipo=nueva.horas<horasAntes?'baja_horas':'alta_horas';
