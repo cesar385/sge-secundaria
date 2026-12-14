@@ -175,7 +175,7 @@ E("(function(){const d0=DB.docentes[0]; DB.designaciones.push({id:5550001,docent
 ok(E("_h.includes('990001')&&!_h.includes('990002')&&!_h.includes('990003')"),'servicios históricos: solo los finalizados (sin actuales, anulados ni rechazados)');
 E("(function(){for(let k=0;k<60;k++) DB.alumnos.push({id:7770000+k,nombre:'ZZ PRUEBA '+String(k).padStart(2,'0'),dni:'500000'+k,curso:'9°Z - Mañana',estado:'activo'});})()");
 E("_aluF={tab:'activo',curso:'9°Z - Mañana',q:'',pag:1}; window._ha=renderAlumnos();");
-ok(E("(_ha.match(/ZZ PRUEBA/g)||[]).length")===25&&E("_ha.includes('Página 1 de 3')"),'alumnos: paginación de 25 por página');
+ok(E("(_ha.match(/ZZ PRUEBA/g)||[]).length")===10&&E("_ha.includes('Página 1 de 6')"),'alumnos: paginación de 10 por página');
 E("aluBuscar('500000'+'59')"); ok(E("_tablaAlumnosHTML().includes('ZZ PRUEBA 59')&&!_tablaAlumnosHTML().includes('ZZ PRUEBA 01')"),'alumnos: búsqueda por DNI');
 E("DB.alumnos=DB.alumnos.filter(a=>!(a.id>=7770000&&a.id<7770060)); _aluF={tab:'activo',curso:'',q:'',pag:1};");
 E("(function(){for(let k=0;k<40;k++) DB.preinscripciones.push({id:8880000+k,dni:'600000'+k,apellido:'YY',nombre:'Pi '+k,curso:'1°A - Mañana',anio:luaAnio(),estado:'En espera'});})()");

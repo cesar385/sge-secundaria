@@ -7994,8 +7994,8 @@ const LEGAJO_TABS = [
 
 // Lista de alumnos con pestañas por estado, filtro por curso, buscador y
 // paginación (para que no crezca indefinidamente hacia abajo).
-const ALU_POR_PAGINA=25;
-let _aluF={tab:'activo', curso:'', q:'', pag:1};
+const ALU_POR_PAGINA=10;
+let _aluF={tab:'todos', curso:'', q:'', pag:1};
 function _aluDocs(r){ return [r.docDNI,r.docPartida,r.docVacunas,r.docFoto].filter(Boolean).length; }
 function _aluFiltrados(){
   const q=String(_aluF.q||'').toLowerCase().trim(), qn=q.replace(/\D/g,'');
@@ -8039,7 +8039,7 @@ function renderAlumnos(buscar){
   const A=DB.alumnos||[];
   const conteo={activo:A.filter(a=>a.estado==='activo').length, egresado:A.filter(a=>a.estado==='egresado').length,
     otros:A.filter(a=>a.estado!=='activo'&&a.estado!=='egresado').length, sindocs:A.filter(a=>a.estado==='activo'&&_aluDocs(a)<4).length, todos:A.length};
-  const nombres={activo:'Activos',egresado:'Egresados',otros:'Bajas / inactivos',sindocs:'Docs. incompletos',todos:'Todos'};
+  const nombres={todos:'Todos',activo:'Activos',egresado:'Egresados',otros:'Bajas / inactivos',sindocs:'Docs. incompletos'};
   const tabsHTML=Object.keys(nombres).map(t=>`<button class="tab-btn${_aluF.tab===t?' active':''}" onclick="aluTab('${t}')">${nombres[t]}<span class="cnt">${conteo[t]}</span></button>`).join('');
   const cursos=[...new Set(A.map(a=>a.curso).filter(Boolean))].sort((x,y)=>x.localeCompare(y,'es'));
   const esc=t=>String(t||'').replace(/"/g,'&quot;');
