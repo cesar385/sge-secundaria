@@ -319,6 +319,24 @@
   .persona-celda .sub{font-size:11px;color:#64748b;margin-top:1px;max-width:200px;overflow-wrap:anywhere}
   .tab-btn .cnt{display:inline-block;margin-left:6px;background:#e2e8f0;color:#334155;border-radius:999px;padding:0 7px;font-size:11px;font-weight:700}
   .tab-btn.active .cnt{background:rgba(255,255,255,.3);color:inherit}
+  /* Barra lateral: fija al desplazar la página y con modo compacto (solo íconos) */
+  @media (min-width: 641px){
+    .sidebar{position:sticky;top:56px;height:calc(100vh - 56px);align-self:flex-start;transition:width .2s ease}
+    .sidebar>div{min-height:100%;display:flex;flex-direction:column}
+    .sidebar nav{flex:1}
+    body.sb-mini .sidebar{width:64px}
+    body.sb-mini .sidebar-header,body.sb-mini .sidebar-buscar,body.sb-mini .sidebar-group-label .txt,body.sb-mini .sidebar-group-label .cuenta,body.sb-mini .sidebar-group-label .flecha,body.sb-mini .sidebar-btn .lbl{display:none}
+    body.sb-mini .sidebar-grupo .sidebar-items{display:block!important}
+    body.sb-mini .sidebar-group-label{justify-content:center;padding:8px 0 4px;cursor:default;pointer-events:none}
+    body.sb-mini .sidebar-btn{justify-content:center;padding:9px 0;margin:2px 8px;width:calc(100% - 16px);border-left-width:0}
+    body.sb-mini .sidebar-btn .ico{font-size:17px}
+    body.sb-mini .sb-pie button .lbl{display:none}
+  }
+  .sidebar-group-label .gico{margin-right:6px;font-size:12px;letter-spacing:0}
+  .sb-pie{position:sticky;bottom:0;padding:8px 10px;border-top:1px solid rgba(255,255,255,.12);background:inherit}
+  .sb-pie button{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:rgba(255,255,255,.85);border-radius:8px;padding:7px;font-size:12px;cursor:pointer}
+  .sb-pie button:hover{background:rgba(255,255,255,.16);color:#fff}
+  @media (max-width: 640px){ .sb-pie{display:none} }
   /* Pie de página de todo el sistema */
   .main-col{flex:1;display:flex;flex-direction:column;min-width:0}
   .main-col>.main-content{flex:1}
@@ -2962,6 +2980,13 @@ function sbToggleGrupo(g,btn){
   document.querySelectorAll('.sidebar .sidebar-grupo').forEach(x=>x.classList.add('cerrado'));
   if(abrir){ cont.classList.remove('cerrado'); try{ localStorage.setItem('sge_menu_abierto',g); }catch(e){} }
 }
+// Modo compacto (solo íconos) en computadoras; se recuerda la elección.
+function sbAlternarMini(){
+  const on=document.body.classList.toggle('sb-mini');
+  try{ localStorage.setItem('sge_menu_mini',on?'1':''); }catch(e){}
+  const b=document.querySelector('.sb-pie button span'); if(b) b.textContent=on?'»':'«';
+}
+try{ if(localStorage.getItem('sge_menu_mini')==='1') document.body.classList.add('sb-mini'); }catch(e){}
 function sbFiltrar(q){
   q=String(q||'').toLowerCase().trim();
   document.querySelectorAll('.sidebar .sidebar-grupo').forEach(gr=>{
@@ -2976,6 +3001,7 @@ function buildSidebar(color, topHTML, items, active){
   const grouped = {};
   items.forEach(i=>{ if(!grouped[i.grupo]) grouped[i.grupo]=[]; grouped[i.grupo].push(i); });
   const groupLabels = {general:'General',docentes:'Gestión Docente',alumnos:'Gestión Alumnos',personal:'Mi Espacio',academico:'Académico'};
+  const groupIcons = {general:'🏠',docentes:'👩‍🏫',alumnos:'🎓',personal:'👤',academico:'📚'};
   // Menú en acordeón: sólo queda abierto un grupo a la vez (el de la pantalla
   // actual o el último que abriste), así el panel no crece hacia abajo.
   const grupos=Object.keys(grouped);
@@ -2985,14 +3011,15 @@ function buildSidebar(color, topHTML, items, active){
   grupos.forEach(g=>{
     const cerrado=g!==abierto;
     nav+=`<div class="sidebar-grupo${cerrado?' cerrado':''}" data-grupo="${g}">
-      <button class="sidebar-group-label" onclick="sbToggleGrupo('${g}',this)" title="Mostrar / ocultar">${groupLabels[g]||g}<span class="cuenta">${grouped[g].length}</span><span class="flecha">▼</span></button>
-      <div class="sidebar-items">${grouped[g].map(it=>`<button class="sidebar-btn${active===it.id?' active':''}" data-txt="${sbPlano(it.label).toLowerCase()}" onclick="navigate('${it.id}')" title="${sbPlano(it.label)}"><span class="ico">${it.icon}</span><span>${sbTexto(it.label)}</span></button>`).join('')}</div>
+      <button class="sidebar-group-label" onclick="sbToggleGrupo('${g}',this)" title="${groupLabels[g]||g}"><span class="txt">${groupIcons[g]?`<span class="gico">${groupIcons[g]}</span>`:''}${groupLabels[g]||g}</span><span class="cuenta">${grouped[g].length}</span><span class="flecha">▼</span></button>
+      <div class="sidebar-items">${grouped[g].map(it=>`<button class="sidebar-btn${active===it.id?' active':''}" data-txt="${sbPlano(it.label).toLowerCase()}" onclick="navigate('${it.id}')" title="${sbPlano(it.label)}"><span class="ico">${it.icon}</span><span class="lbl">${sbTexto(it.label)}</span></button>`).join('')}</div>
     </div>`;
   });
   const buscador=items.length>10?`<div class="sidebar-buscar"><span>🔍</span><input type="search" placeholder="Buscar en el menú…" oninput="sbFiltrar(this.value)"></div>`:'';
   return `<div style="background:${color};min-height:100%;color:#fff">
     <div class="sidebar-header" style="border-bottom:1px solid rgba(255,255,255,0.1)">${topHTML}</div>
-    ${buscador}<nav style="padding:8px 0 16px">${nav}</nav></div>`;
+    ${buscador}<nav style="padding:8px 0 16px">${nav}</nav>
+    <div class="sb-pie"><button type="button" onclick="sbAlternarMini()" title="Contraer / expandir el menú"><span>${document.body.classList.contains('sb-mini')?'»':'«'}</span><span class="lbl">Contraer menú</span></button></div></div>`;
 }
 
 // ═══════════════════════════════════════════════════════════════
