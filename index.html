@@ -15597,7 +15597,8 @@ function aduEditorHTML(curso,materia,ctx){
         <button type="button" class="btn btn-ghost btn-sm" onclick="aduModulos(${k},-1)"${nMod<=1?' disabled':''} title="Quitar el último módulo">➖ Quitar</button>
         <strong style="min-width:90px;text-align:center">${nMod} módulo${nMod!==1?'s':''}</strong>
         <button type="button" class="btn btn-ghost btn-sm" onclick="aduModulos(${k},1)"${nMod>=8?' disabled':''} title="Agregar un módulo">➕ Agregar</button></div>`)}
-      ${formGroup('Coordinación',`<input class="form-input" id="adu-coord" value="${luaEsc(cab.coordinacion)}">`)}</div>`)
+      ${formGroup('Coordinación',`<input class="form-input" id="adu-coord" value="${luaEsc(cab.coordinacion)}">`)}
+      ${formGroup('Capacitador/a Laboral',`<input class="form-input" id="adu-cap" value="${luaEsc(cab.capacitador||aduCapacitador(curso,materia,ctx))}" placeholder="Apellido, Nombres.">`)}</div>`)
    +luaCard(`Cuadro de Calificación ${y} — ${luaEsc(curso)} — ${luaEsc(materia)}`, al.length?`<div style="overflow-x:auto"><table><thead><tr><th>Nº</th><th>Nombre y Apellido</th><th>D.N.I. Nº</th>${Array.from({length:nMod},(_,i)=>`<th style="text-align:center">Módulo ${ADU_ROMANOS[i]}</th>`).join('')}<th>Asistencia</th><th>Estado</th><th>Observaciones</th></tr></thead><tbody>${filas}</tbody></table></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn btn-success" onclick="aduGrabar(${k})">💾 Guardar cuadro</button>
       <button class="btn btn-primary" onclick="aduGrabar(${k},true)">🖨️ Guardar e imprimir Cuadro de Calificación</button></div>`
@@ -15607,9 +15608,25 @@ function aduSugerir(sel){
   const tr=sel.closest('tr'), mods=[...tr.querySelectorAll('.adu-m')].map(s=>s.value), e=tr.querySelector('.adu-e');
   const sug=aduEstadoSugerido(mods); if(sug) e.value=sug;
 }
+// Capacitador/a Laboral del cuadro: el docente que carga o el designado
+// (designación vigente) en ese curso y espacio. Compara sin mayúsculas ni
+// acentos, y acepta la denominación del curso como materia.
+function aduNormTxt(t){ return String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,''); }
+function aduNombreDocente(doc){ if(!doc) return ''; return doc.apellido&&doc.nombres?`${doc.apellido}, ${doc.nombres}.`:(doc.nombre||''); }
+function aduCapacitador(curso,materia,ctx){
+  if(ctx==='doc'){ const d=acDocenteActual(); if(d) return aduNombreDocente(d); }
+  const c=(DB.cursos||[]).find(x=>x.nombre===curso)||{};
+  const nc=aduNormTxt(curso), mats=[materia,c.denominacion].filter(Boolean).map(aduNormTxt);
+  const vig=(DB.designaciones||[]).filter(x=>x.estado==='activa'||x.estado==='licencia');
+  const plazaDe=x=>(DB.plazas||[]).find(p=>p.nroPlaza===x.nroPlaza)||{};
+  const cursoOk=x=>[x.curso,plazaDe(x).curso].some(v=>v&&(aduNormTxt(v)===nc||nc.includes(aduNormTxt(v))));
+  const matOk=x=>[x.materia,plazaDe(x).materia].some(v=>v&&mats.includes(aduNormTxt(v)));
+  const d=vig.find(x=>cursoOk(x)&&matOk(x))||vig.find(cursoOk)||vig.find(matOk);
+  return d?aduNombreDocente((DB.docentes||[]).find(x=>x.id===d.docenteId)):'';
+}
 function aduLeerCabecera(){
   const g=id=>(document.getElementById(id)||{}).value||'';
-  return {denominacion:g('adu-den').trim(), comision:g('adu-com').trim(), nivel:g('adu-niv').trim(), modulos:Number(g('adu-nmod'))||4, coordinacion:g('adu-coord').trim()};
+  return {denominacion:g('adu-den').trim(), comision:g('adu-com').trim(), nivel:g('adu-niv').trim(), modulos:Number(g('adu-nmod'))||4, coordinacion:g('adu-coord').trim(), capacitador:g('adu-cap').trim()};
 }
 // Suma o quita un módulo (de 1 a 8). Lo cargado se guarda antes de redibujar.
 function aduModulos(curso,materia,ctx,delta){
@@ -15651,9 +15668,7 @@ function aduImprimir(curso,materia,ctx){
   const regs=aduRegistros(curso,materia,y), inst=instActual()||{};
   const al=aduAlumnosCurso(curso);
   // Capacitador/a: el docente que carga o el designado en esa materia y curso.
-  let doc=ctx==='doc'?acDocenteActual():null;
-  if(!doc){ const d=(DB.designaciones||[]).find(x=>x.curso&&acNorm(curso).includes(acNorm(x.curso))&&x.materia===materia&&x.estado==='activa'); doc=d&&DB.docentes.find(x=>x.id===d.docenteId); }
-  const nomDoc=doc?(doc.apellido&&doc.nombres?`${doc.apellido}, ${doc.nombres}.`:doc.nombre):'';
+  const nomDoc=cab.capacitador||aduCapacitador(curso,materia,ctx);
   const etq=v=>({A:'Aprobado',NA:'No Aprobado',EP:'En Proceso'}[v]||'');
   const minFilas=Math.max(al.length,15);
   const filas=Array.from({length:minFilas},(_,i)=>{ const a=al[i]; const r=a?(regs.find(x=>x.alumnoId===a.id)||{}):{}; const m=r.modulos||[];

@@ -188,6 +188,8 @@ ok(E("_tp.querySelectorAll('tbody tr:not(.pg-oculta)').length")===10&&E("_tp.que
 E("_tp.querySelector('.sge-pager select').value='5'; _tp.querySelector('.sge-pager select').dispatchEvent(new Event('change',{bubbles:true}))");
 ok(E("_tp.querySelectorAll('tbody tr:not(.pg-oculta)').length")===5,'todas las listas: opción de 5 por página');
 E("_tp.querySelector('.sge-pager select').value='10'; _tp.querySelector('.sge-pager select').dispatchEvent(new Event('change',{bubbles:true}))");
+E("(function(){const d0=DB.docentes[0]; DB.designaciones.push({id:5560001,docenteId:d0.id,nroPlaza:'990010',materia:'OPERADOR INFORMATICO BASICO',curso:'CL - Operador Informático Básico - UP Nº 8 - Noche',estado:'activa'}); window._cap=aduCapacitador('CL - Operador Informático Básico - UP Nº 8 - Noche','Operador Informático Básico','lua'); window._d0=aduNombreDocente(d0);})()");
+ok(E("_cap===_d0&&!!_cap"),'cuadro: encuentra al Capacitador/a aunque la materia esté en mayúsculas y sin acentos');
 ok(E("[aduPct('0'),aduPct('95'),aduPct('77 %'),aduPct(''),aduPct('33%')].join('|')")==='0%|95%|77%||33%','la asistencia lleva el signo %');
 luaF={};
 E("luaF={bnC:'A - 1°UP8 - Noche'}");
