@@ -7469,7 +7469,10 @@ function verHistorialPlaza(nroPlaza, institucionId){
   const materia = hist[0]?.materia || '—';
   const curso   = hist[0]?.curso   || '—';
   const plaza = data.plazas?.find(p=>p.nroPlaza===nroPlaza);
-  const inst = getInstUser() || instActual();
+  // Establecimiento al que pertenece la plaza (no el que está abierto).
+  let instIdPlaza = (institucionId!=null && INST_DATA[institucionId]) ? institucionId : null;
+  if(instIdPlaza==null){ const k=Object.keys(INST_DATA).find(k=>INST_DATA[k]===data); if(k!=null) instIdPlaza=k; }
+  const inst = (instIdPlaza!=null && (INSTITUCIONES||[]).find(i=>String(i.id)===String(instIdPlaza))) || getInstUser() || instActual();
   if(plaza){
     [plaza.fechaCreacion, plaza.fechaCierre].forEach(f=>{
       if(f && (!ultimaModif || f > ultimaModif)) ultimaModif = f;
