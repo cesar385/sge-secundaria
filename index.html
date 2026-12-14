@@ -405,16 +405,28 @@
   .sla-icono img{position:relative;z-index:1}
   .sla-halo{position:absolute;inset:12% 10%;border-radius:50%;background:radial-gradient(circle,rgba(56,189,248,.45),rgba(99,102,241,.18) 45%,transparent 70%);filter:blur(18px);z-index:0}
   .sla-texto{opacity:1}
+  /* Birrete que «se arma»: la base sube, la tapa cae encima y la borla se
+     balancea hasta quedar en su lugar (mismas piezas de la imagen, recortadas). */
+  .sla-piezas{position:relative;z-index:1}
+  .sla-piezas img{display:block;width:100%;height:auto}
+  .sla-icono .sla-piezas .slp-tapa,.sla-icono .sla-piezas .slp-borla{position:absolute;left:0;top:0;width:100%;height:auto;z-index:2}
+  .sla-icono .sla-piezas .slp-base{position:relative;z-index:1}
+  .slp-base{clip-path:polygon(0% 40%,50% 73%,82% 52%,82% 100%,0% 100%)}
+  .slp-tapa{clip-path:polygon(0% 38%,50% 0%,100% 30%,82% 44%,50% 72%)}
+  .slp-borla{clip-path:polygon(82% 40%,100% 40%,100% 82%,82% 82%);transform-origin:89% 42%}
   @media (min-width:641px) and (prefers-reduced-motion:no-preference){
-    .sla-icono{animation:slaEntrada .9s cubic-bezier(.2,.8,.2,1) both, slaFlotar 5s ease-in-out 1s infinite}
-    .sla-icono img{animation:slaBrillo 5s ease-in-out 1s infinite}
-    .sla-halo{animation:slaHalo 5s ease-in-out 1s infinite}
-    .sla-texto{animation:slaTexto .9s ease-out .45s both}
+    .slp-base{animation:slaBase .7s cubic-bezier(.2,.8,.2,1) both}
+    .slp-tapa{animation:slaTapa .8s cubic-bezier(.3,1.4,.5,1) .55s both}
+    .slp-borla{animation:slaBorla 1.3s ease-out 1.25s both}
+    .sla-icono{animation:slaFlotar 5s ease-in-out 2.6s infinite}
+    .sla-piezas{animation:slaBrillo 5s ease-in-out 2.6s infinite}
+    .sla-halo{animation:slaHaloIn .8s ease-out 1.2s both, slaHalo 5s ease-in-out 2.6s infinite}
+    .sla-texto{animation:slaTexto .9s ease-out 1.9s both}
   }
-  @keyframes slaEntrada{from{opacity:0;transform:translateY(18px) scale(.86) rotate(-6deg)}to{opacity:1;transform:none}}
-  @keyframes slaFlotar{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-10px) rotate(1.5deg)}}
-  @keyframes slaBrillo{0%,100%{filter:drop-shadow(0 0 0 rgba(45,212,191,0)) saturate(1)}50%{filter:drop-shadow(0 0 14px rgba(45,212,191,.55)) saturate(1.15)}}
-  @keyframes slaHalo{0%,100%{opacity:.55;transform:scale(.92)}50%{opacity:1;transform:scale(1.08)}}
+  @keyframes slaBase{from{opacity:0;transform:translateY(40px)}to{opacity:1;transform:none}}
+  @keyframes slaTapa{0%{opacity:0;transform:translateY(-70px) rotate(-14deg) scale(1.08)}70%{opacity:1}100%{opacity:1;transform:none}}
+  @keyframes slaBorla{0%{opacity:0;transform:rotate(40deg)}25%{opacity:1;transform:rotate(-22deg)}50%{transform:rotate(12deg)}75%{transform:rotate(-5deg)}100%{opacity:1;transform:none}}
+  @keyframes slaHaloIn{from{opacity:0;transform:scale(.6)}to{opacity:.55;transform:scale(.92)}}
   @keyframes slaTexto{from{opacity:0;transform:translateY(10px);letter-spacing:.2em}to{opacity:1;transform:none}}
   /* Pie de página de todo el sistema */
   .main-col{flex:1;display:flex;flex-direction:column;min-width:0;min-height:calc(100vh - 56px)}
@@ -438,7 +450,13 @@
   <div class="login-box">
     <div class="login-left">
       <div class="sge-logo-anim" role="img" aria-label="SGE — Sistema de Gestión Escolar. Gestión integral de docentes, alumnos y familias">
-        <div class="sla-icono"><span class="sla-halo"></span><img src="img/sge-logo-icono.png" alt=""></div>
+        <div class="sla-icono"><span class="sla-halo"></span>
+          <div class="sla-piezas">
+            <img class="slp-base" src="img/sge-logo-icono.png" alt="">
+            <img class="slp-tapa" src="img/sge-logo-icono.png" alt="">
+            <img class="slp-borla" src="img/sge-logo-icono.png" alt="">
+          </div>
+        </div>
         <img class="sla-texto" src="img/sge-logo-texto.png" alt="">
       </div>
       <div style="margin-top:28px">
