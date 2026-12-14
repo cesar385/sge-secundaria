@@ -336,6 +336,56 @@
   .sb-pie button{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:rgba(255,255,255,.85);border-radius:8px;padding:7px;font-size:12px;cursor:pointer}
   .sb-pie button:hover{background:rgba(255,255,255,.16);color:#fff}
   @media (max-width: 640px){ .sb-pie{display:none} }
+
+  /* ══ Celulares y tablets: ajustes para todo el sistema ═══════════════════ */
+  @media (max-width: 900px){
+    .main-content [style*="grid-template-columns:1fr 320px"],
+    .main-content [style*="minmax(260px,1fr) minmax(300px,1.5fr)"],
+    .main-content [style*="grid-template-columns:1fr 1fr 2fr"]{ grid-template-columns:1fr !important; }
+    .main-content [style*="grid-template-columns:repeat(4,1fr)"],
+    .main-content [style*="grid-template-columns:repeat(8,1fr)"]{ grid-template-columns:repeat(2,1fr) !important; }
+    .main-content [style*="grid-template-columns:repeat(3,1fr)"],
+    .main-content [style*="grid-template-columns:1fr 1fr 1fr"],
+    .main-content [style*="grid-template-columns: 1fr 1fr 1fr"],
+    #modal-container [style*="grid-template-columns:repeat(3,1fr)"]{ grid-template-columns:1fr 1fr !important; }
+    .modal-box{ width:100% !important; }
+  }
+  @media (max-width: 640px){
+    .main-content{ overflow-x:hidden; }
+    /* Grillas de 2-3 columnas escritas en cada pantalla → una sola columna */
+    .main-content [style*="grid-template-columns:1fr 1fr"],
+    .main-content [style*="grid-template-columns: 1fr 1fr"],
+    .main-content [style*="grid-template-columns:repeat(3,1fr)"],
+    .main-content [style*="grid-template-columns:1fr 1fr 1fr"],
+    .main-content [style*="grid-template-columns: 1fr 1fr 1fr"],
+    .main-content [style*="grid-template-columns:2fr auto"],
+    .main-content [style*="grid-template-columns:3fr 1fr"],
+    #modal-container [style*="grid-template-columns:1fr 1fr"],
+    #modal-container [style*="grid-template-columns:repeat(3,1fr)"]{ grid-template-columns:1fr !important; }
+    .main-content .cards-grid[style*="grid-template-columns"]{ grid-template-columns:repeat(2,1fr) !important; }
+    /* Tablas: se desplazan con el dedo en lugar de desbordar la pantalla */
+    .main-content table{ display:block; max-width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    .main-content .cc table, .main-content .lua-doc table{ display:table; }
+    /* Campos cómodos y sin zoom automático en iPhone */
+    .form-input, select.form-input, textarea.form-input, .search-input{ font-size:16px !important; }
+    .btn{ min-height:38px; } .btn-sm{ min-height:34px; }
+    /* Ventanas emergentes a pantalla completa */
+    .modal-overlay{ padding:0 !important; align-items:stretch !important; }
+    .modal-box{ border-radius:0 !important; min-height:100vh; max-height:none !important; padding:16px !important; }
+    .form-actions{ flex-direction:column-reverse; gap:8px; }
+    .form-actions .btn{ width:100%; }
+    /* Encabezados de sección y pestañas */
+    .section-header{ align-items:stretch; }
+    .section-header > div:last-child{ display:flex; flex-wrap:wrap; gap:8px; }
+    .tabs{ flex-wrap:nowrap; -webkit-overflow-scrolling:touch; }
+    .tab-btn{ white-space:nowrap; flex-shrink:0; }
+    .curso-grid{ grid-template-columns:1fr; }
+    .acc-menu-pop{ max-width:92vw; }
+  }
+  @media (max-width: 380px){
+    .main-content .cards-grid, .main-content .cards-grid[style*="grid-template-columns"]{ grid-template-columns:1fr 1fr !important; gap:8px; }
+    .card-value{ font-size:20px; }
+  }
   /* Pie de página de todo el sistema */
   .main-col{flex:1;display:flex;flex-direction:column;min-width:0;min-height:calc(100vh - 56px)}
   .main-col>.main-content{flex:1}
