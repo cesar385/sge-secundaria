@@ -4947,7 +4947,7 @@ function renderDashboard(){
   const plazasActivas=DB.plazas.filter(p=>p.estado==='activa').length;
   const solicPend=(DB.solicitudesPlaza||[]).filter(s=>s.estado==='pendiente');
 
-  const alertaSolic=(canManagePlazas()&&solicPend.length)?`
+  const alertaSolic=(canAltaPlazas()&&solicPend.length)?`
     <div style="background:#f0f9ff;border:2px solid #38bdf8;border-radius:12px;padding:16px 20px;margin-bottom:20px;display:flex;align-items:flex-start;gap:14px">
       <span style="font-size:28px">📝</span>
       <div style="flex:1">
@@ -5249,6 +5249,9 @@ function badgePlazaEstado(p){
 function canManagePlazas(){
   return currentUser && ['admin','institucion','director'].includes(currentUser.rol);
 }
+// Dar de alta (crear) o eliminar plazas y resolver las solicitudes de alta:
+// sólo el Administrador. Director/a y Secretario/a solicitan el alta.
+function canAltaPlazas(){ return !!currentUser && currentUser.rol==='admin'; }
 // Roles con permiso para gestionar (crear/editar/aprobar/inactivar) designaciones y
 // licencias de docentes y preceptores. Docentes y Preceptores sólo pueden VER las
 // propias (Mis Designaciones / Mis Licencias), nunca gestionarlas.
@@ -5410,7 +5413,7 @@ function renderPlazas(filtro='activas'){
   const tabsHTML=Object.keys(tabLabels).map(t=>`<button class="tab-btn${filtro===t?' active':''}" onclick="renderPlazasFiltro('${t}')">${tabLabels[t]}<span class="cnt">${conteo[t]}</span></button>`).join('');
   const alertaVencidas=vencidas?`<div class="alert-warning" style="margin-bottom:14px">
     ⚠️ <strong>${vencidas} plaza${vencidas>1?'s':''} en Baja</strong> (fecha límite cumplida) y estado activo. Revisalas y cerrá las que correspondan.</div>`:'';
-  const puedeGestionar=canManagePlazas();
+  const puedeGestionar=canAltaPlazas();
   const btnHeader = puedeGestionar
     ? `<button class="btn btn-success" onclick="openNuevaPlaza()">+ Nueva Plaza</button>`
     : `<button class="btn btn-success" onclick="openSolicitarPlaza()">📝 Solicitar Alta de Plaza</button>`;
@@ -5513,7 +5516,7 @@ function asegurarCursoDesdePlaza(nombreCurso, turno){
 }
 
 function saveNuevaPlaza(){
-  if(!canManagePlazas()){alert('Sólo el Administrador puede registrar plazas.');return;}
+  if(!canAltaPlazas()){alert('Sólo el Administrador puede registrar plazas. Usá «Solicitar Alta de Plaza».');return;}
   const nro=v('fp-nro'), mat=v('fp-materia');
   if(!nro||!mat){alert('N° de Plaza y Materia son obligatorios');return;}
   if(DB.plazas.find(p=>p.nroPlaza===nro)){alert('Ya existe una plaza con ese número');return;}
@@ -5590,7 +5593,7 @@ function cerrarPlaza(id){
 }
 
 function eliminarPlaza(id){
-  if(!canManagePlazas()){alert('Sólo el Administrador puede eliminar plazas.');return;}
+  if(!canAltaPlazas()){alert('Sólo el Administrador puede eliminar plazas.');return;}
   const p=DB.plazas.find(x=>x.id===id);
   if(!p) return;
   const desigs=DB.designaciones.filter(d=>d.nroPlaza===p.nroPlaza);
@@ -5736,7 +5739,7 @@ function openVerPlaza(id){
       ${canManagePlazas()&&p.estado==='activa'&&p.habilitada!==false&&!plazaOcupante(p.nroPlaza)?`<button class="btn btn-primary" onclick="closeModal();openDesig(${id})">🧑‍🏫 Asignar Docente</button>`:''}
       ${canManagePlazas()&&p.estado==='activa'&&p.habilitada!==false&&!plazaOcupante(p.nroPlaza)?`<button class="btn btn-teal" onclick="closeModal();openAsignarPrecPlaza(${id})">🗂️ Asignar Preceptor/a</button>`:''}
       ${canManagePlazas()?`<button class="btn btn-primary" onclick="closeModal();openEditPlaza(${id})">✏️ Editar</button>`:''}
-      ${canManagePlazas()?`<button class="btn btn-danger" onclick="closeModal();eliminarPlaza(${id})">🗑️ Eliminar</button>`:''}
+      ${canAltaPlazas()?`<button class="btn btn-danger" onclick="closeModal();eliminarPlaza(${id})">🗑️ Eliminar</button>`:''}
     </div>`);
 }
 
@@ -5752,12 +5755,21 @@ function badgeSolicitudEstado(s){
 }
 
 function renderSolicitudesPlaza(){
-  const puedeGestionar=canManagePlazas();
-  const todas=(DB.solicitudesPlaza||[]).slice().sort((a,b)=>b.fecha.localeCompare(a.fecha));
+  const puedeGestionar=canAltaPlazas();
+  // El Administrador ve las solicitudes de TODAS las instituciones.
+  let todas;
+  if(puedeGestionar){
+    todas=[]; const vistos=new Set();
+    Object.keys(INST_DATA||{}).forEach(k=>{ const data=INST_DATA[k]; if(!data||vistos.has(data)) return; vistos.add(data);
+      (data.solicitudesPlaza||[]).forEach(x=>todas.push(Object.assign(Object.create(null),x,{_instId:isNaN(+k)?k:+k,_inst:((INSTITUCIONES||[]).find(i=>String(i.id)===String(k))||{}).nombre||''}))); });
+    if(!vistos.has(DB)) (DB.solicitudesPlaza||[]).forEach(x=>todas.push(Object.assign(Object.create(null),x,{_instId:currentInstitucionId,_inst:''})));
+  } else todas=(DB.solicitudesPlaza||[]).slice();
+  todas.sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha)));
   const pendientes=todas.filter(s=>s.estado==='pendiente').length;
 
   const cols=[
     {key:'fecha',    label:'Fecha',       render:r=>fmtDate(r.fecha)},
+    ...(puedeGestionar?[{key:'_inst', label:'Institución', render:r=>`<span style="font-size:12px;font-weight:600">${r._inst||'—'}</span>`}]:[]),
     {key:'solic',    label:'Solicitado por', render:r=>`<div style="font-size:12px"><div style="font-weight:600;color:#334155">${r.solicitadoPor}</div><div style="color:#94a3b8">${ROL_LABEL[r.solicitadoPorRol]||r.solicitadoPorRol}</div></div>`},
     {key:'materia',  label:'Materia / Espacio', render:r=>`<div style="font-weight:600;color:#334155">${r.materia}</div><div style="font-size:11px;color:#64748b">${r.nivel||''}</div>`},
     {key:'turno',    label:'Turno',       render:r=>r.turno?`<span class="badge ${r.turno==='Mañana'?'badge-blue':r.turno==='Tarde'?'badge-yellow':r.turno==='Noche'?'badge-purple':'badge-teal'}">${r.turno}</span>`:'—'},
@@ -5769,8 +5781,8 @@ function renderSolicitudesPlaza(){
     {key:'acc',      label:'', render:r=>{
       if(!puedeGestionar||r.estado!=='pendiente') return '';
       return `<div style="display:flex;gap:5px;flex-wrap:wrap">
-        <button class="btn btn-success btn-sm" onclick="openAprobarSolicitud(${r.id})">✅ Aprobar</button>
-        <button class="btn btn-danger btn-sm" onclick="rechazarSolicitudPlaza(${r.id})">❌ Rechazar</button>
+        <button class="btn btn-success btn-sm" onclick="openAprobarSolicitud(${r.id},${JSON.stringify(r._instId)})">✅ Aprobar</button>
+        <button class="btn btn-danger btn-sm" onclick="rechazarSolicitudPlaza(${r.id},${JSON.stringify(r._instId)})">❌ Rechazar</button>
       </div>`;
     }},
   ];
@@ -5833,11 +5845,12 @@ function saveSolicitarPlaza(){
     fecha:new Date().toISOString().split('T')[0], estado:'pendiente',
     respuesta:'', fechaRespuesta:'', plazaCreadaId:null,
   });
-  closeModal(); refreshCurrentSection();
+  guardarEstado(); closeModal(); showToast('📨 Solicitud enviada al Administrador'); refreshCurrentSection();
 }
 
-function openAprobarSolicitud(id){
-  if(!canManagePlazas()) return;
+function openAprobarSolicitud(id, instId){
+  if(!canAltaPlazas()) return;
+  if(instId!=null&&INST_DATA[instId]&&INST_DATA[instId]!==DB){ sgeEnInstitucion(instId,()=>openAprobarSolicitud(id,null)); return; }
   const s=DB.solicitudesPlaza.find(x=>x.id===id);
   if(!s) return;
   showModal(`Aprobar Solicitud — ${s.materia}`,`
@@ -5865,12 +5878,13 @@ function openAprobarSolicitud(id){
     ${formGroup('Observación de aprobación (opcional)',`<textarea id="fsp-respuesta" class="form-input" style="min-height:50px" placeholder="Comentario para quien solicitó la plaza"></textarea>`)}
     <div class="form-actions">
       <button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
-      <button class="btn btn-success" onclick="saveAprobarSolicitud(${id})">✅ Aprobar y Crear Plaza</button>
+      <button class="btn btn-success" onclick="saveAprobarSolicitud(${id},${JSON.stringify(currentInstitucionId)})">✅ Aprobar y Crear Plaza</button>
     </div>`);
 }
 
-function saveAprobarSolicitud(id){
-  if(!canManagePlazas()) return;
+function saveAprobarSolicitud(id, instId){
+  if(!canAltaPlazas()) return;
+  if(instId!=null&&INST_DATA[instId]&&INST_DATA[instId]!==DB){ sgeEnInstitucion(instId,()=>saveAprobarSolicitud(id,null)); guardarEstado(); return; }
   const s=DB.solicitudesPlaza.find(x=>x.id===id);
   if(!s) return;
   const nro=v('fp-nro'), mat=v('fp-materia');
@@ -5888,18 +5902,22 @@ function saveAprobarSolicitud(id){
   s.respuesta=v('fsp-respuesta')||'Solicitud aprobada.';
   s.fechaRespuesta=new Date().toISOString().split('T')[0];
   s.plazaCreadaId=nuevaPlaza.id;
-  closeModal(); refreshCurrentSection();
+  s.resueltoPor=nombreActor();
+  guardarEstado(); closeModal(); refreshCurrentSection();
 }
 
-function rechazarSolicitudPlaza(id){
-  if(!canManagePlazas()) return;
-  const s=DB.solicitudesPlaza.find(x=>x.id===id);
+function rechazarSolicitudPlaza(id, instId){
+  if(!canAltaPlazas()) return;
+  const data=(instId!=null&&INST_DATA[instId])?INST_DATA[instId]:DB;
+  const s=(data.solicitudesPlaza||[]).find(x=>x.id===id);
   if(!s) return;
-  if(!confirm(`¿Rechazar la solicitud de plaza "${s.materia}" enviada por ${s.solicitadoPor}?`)) return;
+  const motivo=prompt(`Rechazar la solicitud de plaza "${s.materia}" enviada por ${s.solicitadoPor}.\n\nMotivo del rechazo:`,'');
+  if(motivo===null) return;
   s.estado='rechazada';
-  s.respuesta='Solicitud rechazada por el Administrador.';
+  s.respuesta=motivo.trim()?`Rechazada: ${motivo.trim()}`:'Solicitud rechazada por el Administrador.';
   s.fechaRespuesta=new Date().toISOString().split('T')[0];
-  refreshCurrentSection();
+  s.resueltoPor=nombreActor();
+  guardarEstado(); refreshCurrentSection();
 }
 
 // ─── LICENCIAS ───
