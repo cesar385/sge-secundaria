@@ -209,6 +209,8 @@ E("(function(){currentUser={id:1,nombre:'Directora',rol:'director'}; const x=sol
 ok(E("_solA.domicilio==='Calle 2'&&solLista().find(y=>y.alumnoId===_solA.id).estado==='aprobada'"),'gestión: al aprobar se aplica el cambio');
 E("(function(){eliminarAlumno(_solA.id); document.getElementById('elim-conf').value='ELIMINAR'; confirmarEliminarAlumno(_solA.id); currentUser=_cuB2;})()");
 ok(E("!DB.alumnos.some(a=>a.id===_solA.id)"),'gestión: puede eliminar un alumno');
+E("(function(){const d=DB.docentes[0]; legajoServSubtab='antiguedades'; const mc=document.querySelector('.main-content'); mc.innerHTML=renderServiciosSageLegajo(d.id,d,[],[],[],'admin'); window._mdi=mostrarDocumentoImprimible; mostrarDocumentoImprimible=(h,t)=>{window._impH=h;window._impT=t;}; sgeImprimirSeccion(mc.querySelector('.sge-imprimible span[onclick*=sgeImprimirSeccion]')); mostrarDocumentoImprimible=window._mdi; window._dImp=d;})()");
+ok(E("_impT.startsWith('Antiguedades')&&_impH.includes(String(_dImp.dni||'—'))&&_impH.includes('Ant. Pura : Docente')&&!_impH.includes('Servicios Actuales')&&!_impH.includes('🖨️')"),'legajo: imprime solo la sección elegida con los datos del agente');
 ok(E("[aduPct('0'),aduPct('95'),aduPct('77 %'),aduPct(''),aduPct('33%')].join('|')")==='0%|95%|77%||33%','la asistencia lleva el signo %');
 luaF={};
 E("luaF={bnC:'A - 1°UP8 - Noche'}");

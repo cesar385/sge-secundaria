@@ -12005,7 +12005,7 @@ function renderServiciosSageLegajo(personaId, persona, desigActivas, desigHistAr
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 14px;border-top:1px solid #e2e8f0;font-size:11.5px;color:#64748b">
         <div style="display:flex;gap:14px">
-          <span style="cursor:pointer" onclick="window.print()">🖨️ Imprimir</span>
+          <span style="cursor:pointer" onclick="sgeImprimirSeccion(this)">🖨️ Imprimir</span>
           <span style="color:#cbd5e1">📊 Excel</span>
         </div>
         <div>Página 1 de 1</div>
@@ -12062,7 +12062,7 @@ function renderServiciosSageLegajo(personaId, persona, desigActivas, desigHistAr
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 14px;border-top:1px solid #e2e8f0;font-size:11.5px;color:#64748b">
         <div style="display:flex;gap:14px">
-          <span style="cursor:pointer" onclick="window.print()">🖨️ Imprimir</span>
+          <span style="cursor:pointer" onclick="sgeImprimirSeccion(this)">🖨️ Imprimir</span>
           <span style="color:#cbd5e1">📊 Excel</span>
         </div>
         <div>Página 1 de 1</div>
@@ -12103,7 +12103,7 @@ function renderServiciosSageLegajo(personaId, persona, desigActivas, desigHistAr
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 14px;border-top:1px solid #e2e8f0;font-size:11.5px;color:#64748b">
         <div style="display:flex;gap:14px">
-          <span style="cursor:pointer" onclick="window.print()">🖨️ Imprimir</span>
+          <span style="cursor:pointer" onclick="sgeImprimirSeccion(this)">🖨️ Imprimir</span>
           <span style="color:#cbd5e1">📊 Excel</span>
         </div>
         <div>Página 1 de 1</div>
@@ -12114,7 +12114,50 @@ function renderServiciosSageLegajo(personaId, persona, desigActivas, desigHistAr
     tablaHTML=`<div style="padding:28px;text-align:center;color:#94a3b8;font-size:13px">Vista "${lbl}" no implementada en esta simulación.</div>`;
   }
 
-  return `${subtabsHTML}${tablaHTML}`;
+  window._agenteImpresion={persona, inst};
+  const tituloSel=(SUBTABS.find(x=>x.id===legajoServSubtab)||{}).label||'Servicios';
+  const barraImp=legajoServSubtab==='actuales'?`<div style="display:flex;justify-content:flex-end;margin:0 0 6px"><button class="btn btn-ghost btn-sm" onclick="sgeImprimirSeccion(this)">🖨️ Imprimir</button></div>`:'';
+  return `${subtabsHTML}<div class="sge-imprimible" data-titulo="${tituloSel}">${barraImp}${tablaHTML}</div>`;
+}
+// Imprime solo la sección elegida del legajo (Servicios actuales, históricos,
+// Antigüedades, DDJJ, Situación de revista) con el encabezado del agente.
+function sgeImprimirSeccion(el){
+  const box=el&&el.closest('.sge-imprimible'); if(!box) return;
+  const titulo=box.dataset.titulo||'Legajo';
+  const c=box.cloneNode(true);
+  // Fuera: botones, barras de impresión/paginación y filas de filtros.
+  c.querySelectorAll('button,.sge-pager,script').forEach(x=>x.remove());
+  [...c.querySelectorAll('span')].filter(x=>/Imprimir|Excel/.test(x.textContent)&&x.children.length===0).forEach(x=>{ const pie=x.closest('div[style*="border-top"]'); (pie||x).remove(); });
+  c.querySelectorAll('tr').forEach(tr=>{ if(tr.querySelector('input,select')) tr.remove(); });
+  c.querySelectorAll('.pg-oculta').forEach(x=>x.classList.remove('pg-oculta'));
+  c.querySelectorAll('[onclick]').forEach(x=>x.removeAttribute('onclick'));
+  const a=(window._agenteImpresion||{}), per=a.persona||{}, inst=a.inst||{};
+  const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+  const ape=(per.apellido||'').toUpperCase(), nom=(per.nombres||'').toUpperCase();
+  const nombre=ape||nom?`${ape}${ape&&nom?', ':''}${nom}`:String(per.nombre||'—').toUpperCase();
+  const dato=(k,v)=>`<div><span>${k}</span><strong>${esc(v||'—')}</strong></div>`;
+  const hoy=new Date();
+  const html=`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(titulo)} — ${esc(nombre)}</title><style>
+    @page{size:A4 landscape;margin:12mm}
+    body{font-family:Arial,Helvetica,sans-serif;color:#0f172a;margin:0;padding:18px;font-size:12px}
+    .enc{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #1a3a5c;padding-bottom:8px;margin-bottom:10px}
+    .enc h1{margin:0;font-size:17px;color:#1a3a5c}.enc .sub{font-size:11px;color:#475569;margin-top:2px}
+    .ag{display:grid;grid-template-columns:repeat(4,1fr);gap:6px 14px;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:6px;padding:9px 12px;margin-bottom:12px}
+    .ag div span{display:block;font-size:9.5px;color:#64748b;text-transform:uppercase;letter-spacing:.4px}.ag div strong{font-size:12.5px}
+    table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid #cbd5e1;padding:4px 6px!important}
+    thead th{background:#e2e8f0!important;color:#0f172a!important}
+    details>summary{display:none}details{display:block}
+    .pie{margin-top:14px;padding-top:6px;border-top:1px solid #cbd5e1;font-size:9.5px;color:#64748b;display:flex;justify-content:space-between}
+    *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  </style></head><body>
+    <div class="enc"><div><h1>${esc(titulo)}</h1><div class="sub">Consejo General de Educación — Entre Ríos · ${esc(inst.nombre||'')}${inst.cue?' · CUE '+esc(inst.cue):''}</div></div>
+      <div class="sub" style="text-align:right">Emitido el ${hoy.toLocaleDateString('es-AR')} ${hoy.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'})}</div></div>
+    <div class="ag">${dato('Apellido y nombres',nombre)}${dato('D.N.I.',per.dni)}${dato('C.U.I.L.',per.cuil)}${dato('Legajo',per.legajo||per.nroLegajo)}
+      ${dato('Fecha de nacimiento',per.fechaNac?fmtDate(per.fechaNac):'')}${dato('Domicilio',per.domicilio)}${dato('Teléfono',per.telefono)}${dato('Email',per.email)}</div>
+    ${c.innerHTML}
+    <div class="pie"><span>SGE Secundaria — Sistema de Gestión Escolar</span><span>Powered by Cesar Danderfert</span></div>
+  </body></html>`;
+  mostrarDocumentoImprimible(html, `${titulo} — ${nombre}`);
 }
 
 // ── "Salud Laboral" — Pedido de Licencia Médica ──
