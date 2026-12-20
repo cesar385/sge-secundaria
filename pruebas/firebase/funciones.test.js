@@ -7,9 +7,10 @@ const REPO = path.resolve(__dirname, '../..');
 process.env.FIRESTORE_EMULATOR_HOST = process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8080';
 process.env.FIREBASE_AUTH_EMULATOR_HOST = process.env.FIREBASE_AUTH_EMULATOR_HOST || '127.0.0.1:9099';
 
-const admin = require('firebase-admin');
-admin.initializeApp({ projectId: 'demo-sge' });
-const adb = admin.firestore();
+const { initializeApp: initAdmin } = require('firebase-admin/app');
+const { getFirestore: getAdminDb, Timestamp } = require('firebase-admin/firestore');
+initAdmin({ projectId: 'demo-sge' });
+const adb = getAdminDb();
 const { initializeApp, deleteApp } = require('firebase/app');
 const { getAuth, connectAuthEmulator, signInWithEmailAndPassword, signOut } = require('firebase/auth');
 const { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, collection, query, where, getDocs, serverTimestamp } = require('firebase/firestore');
@@ -80,7 +81,7 @@ const BACKUP = {
   // ── Importación ──
   let r = await c0.call('importarEstado', { paso: 'inicio', estado: BACKUP });
   eq(r.codigo, 'functions/permission-denied', 'sin privado/bootstrap la importación está cerrada');
-  await adb.doc('privado/bootstrap').set({ habilitado: true, hasta: admin.firestore.Timestamp.fromMillis(Date.now() + 3600e3) });
+  await adb.doc('privado/bootstrap').set({ habilitado: true, hasta: Timestamp.fromMillis(Date.now() + 3600e3) });
   r = await c0.call('importarEstado', { paso: 'inicio', estado: { USUARIOS: BACKUP.USUARIOS, INSTITUCIONES: BACKUP.INSTITUCIONES } });
   eq([r.ok, r.informe && r.informe.instituciones, r.informe && r.informe.cuentas], [true, 2, 4], 'importa instituciones y cuentas (incluida la de la escuela)');
   for (const [inst, datos] of Object.entries(BACKUP.INST_DATA)) {

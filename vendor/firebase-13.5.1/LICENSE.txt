@@ -1,0 +1,3 @@
+Firebase JavaScript SDK 13.5.1 (compat) — https://github.com/firebase/firebase-js-sdk
+Copyright Google LLC. Licencia Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0
+Copiado sin cambios desde el paquete npm "firebase" (sólo se quitaron los comentarios sourceMappingURL).
