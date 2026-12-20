@@ -1,0 +1,12 @@
+{
+  "name": "sge-pruebas-firebase",
+  "private": true,
+  "description": "Pruebas de reglas y funciones de Firebase (se corren en GitHub Actions con los emuladores)",
+  "dependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "firebase": "^13.5.1",
+    "firebase-admin": "^14.7.0",
+    "firebase-tools": "^16.0.1",
+    "jsdom": "^24.1.0"
+  }
+}
