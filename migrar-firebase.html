@@ -46,9 +46,10 @@
   const mostrar = (t) => { $('salida').hidden = false; $('salida').textContent = t; };
   const agregar = (t) => { $('salida').hidden = false; $('salida').textContent += t + '\n'; };
   let estado = null, fns = null;
-  if (!CFG.firebase || !CFG.firebase.apiKey) mostrar('Falta completar la configuración de Firebase en js/sge-config.js.');
+  // Para llamar a las Cloud Functions alcanza con el projectId (la migración no inicia sesión).
+  if (!CFG.firebase || !CFG.firebase.projectId) mostrar('Falta el projectId de Firebase en js/sge-config.js.');
   else {
-    const app = firebase.initializeApp(CFG.firebase, 'migracion');
+    const app = firebase.initializeApp(Object.assign({ apiKey: 'migracion', appId: 'migracion' }, CFG.firebase), 'migracion');
     fns = app.functions(CFG.firebaseRegion || 'southamerica-east1');
     if (CFG.firebaseEmuladores) fns.useEmulator('127.0.0.1', 5001);
   }

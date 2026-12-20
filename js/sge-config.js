@@ -26,13 +26,11 @@ window.SGE_CONFIG = {
   // Configuración web del proyecto (Firebase → Configuración del proyecto →
   // Tus apps → App web → firebaseConfig). Mientras apiKey quede vacío, el
   // sistema sigue funcionando como antes (Google Sheets).
+  // En Firebase Hosting la configuración completa (con apiKey) se lee del propio
+  // sitio (/__/firebase/init.json), así que alcanza con el projectId.
   firebase: {
-    apiKey: '',
-    authDomain: '',
-    projectId: '',
-    storageBucket: '',
-    messagingSenderId: '',
-    appId: '',
+    projectId: 'sge-secundaria-f2221',
+    authDomain: 'sge-secundaria-f2221.firebaseapp.com',
   },
   firebaseRegion: 'southamerica-east1',
   // Firebase se usa sólo en estos dominios (Firebase Hosting). En el resto
@@ -49,6 +47,16 @@ window.SGE_CONFIG = {
     C.firebaseDominios = [h];
   }
   const enDominio = (C.firebaseDominios || []).some((d) => h === d || (d.charAt(0) === '.' && h.endsWith(d)));
+  if (enDominio && C.firebase && !C.firebase.apiKey) {
+    // Configuración pública que publica Firebase Hosting. Se pide de forma
+    // síncrona porque el resto de la página la necesita al cargar.
+    try {
+      const x = new XMLHttpRequest();
+      x.open('GET', '/__/firebase/init.json', false);
+      x.send();
+      if (x.status === 200) C.firebase = Object.assign({}, JSON.parse(x.responseText), C.firebase);
+    } catch (e) { console.error('SGE: no se pudo leer la configuración de Firebase', e); }
+  }
   window.SGE_FIREBASE_ACTIVO = !!(C.firebase && C.firebase.apiKey && enDominio);
   window.SGE_SUPABASE_ACTIVO = !window.SGE_FIREBASE_ACTIVO && !!(C.supabaseUrl && C.supabaseKey);
   window.SGE_SERVIDOR_ACTIVO = window.SGE_FIREBASE_ACTIVO || window.SGE_SUPABASE_ACTIVO;
