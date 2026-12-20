@@ -27,10 +27,16 @@ jobs:
         run: |
           npm ci --prefix functions
           npm install --no-audit --no-fund --prefix pruebas/firebase
+          pruebas/firebase/node_modules/.bin/playwright install --with-deps chromium
       - name: Reglas de seguridad (Firestore)
         run: pruebas/firebase/node_modules/.bin/firebase emulators:exec --project demo-sge --only firestore "node pruebas/firebase/reglas.test.js"
       - name: Cloud Functions (Auth + Firestore + Functions)
         run: pruebas/firebase/node_modules/.bin/firebase emulators:exec --project demo-sge --only auth,firestore,functions "node pruebas/firebase/funciones.test.js"
-      - name: Cliente (js/sge-firebase.js)
-        if: hashFiles('pruebas/firebase/cliente.test.js') != ''
-        run: NODE_PATH=pruebas/firebase/node_modules node pruebas/firebase/cliente.test.js
+      - name: Cliente de punta a punta (index.html + js/sge-firebase.js en Chromium)
+        run: pruebas/firebase/node_modules/.bin/firebase emulators:exec --project demo-sge --only auth,firestore,functions,hosting "node pruebas/firebase/cliente.test.js"
+      - name: Pruebas anteriores del sistema (roles y capa Supabase)
+        run: |
+          npm install --no-audit --no-fund --no-save jsdom@24 --prefix /tmp/jsdom
+          NODE_PATH=/tmp/jsdom/node_modules node pruebas/roles.test.js | tee /tmp/roles.txt
+          ! grep -q '^FALLA' /tmp/roles.txt
+          NODE_PATH=/tmp/jsdom/node_modules node pruebas/cliente.test.js

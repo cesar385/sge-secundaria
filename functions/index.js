@@ -127,6 +127,7 @@ exports.adminUsuarios = onCall(OPC, async (req) => {
   const accion = String(b.accion || '');
 
   if (accion === 'crear') {
+    if (yo.rol !== 'admin' && !GESTION.includes(yo.rol)) throw new Rechazo('No tenés permisos para gestionar cuentas');
     const usuario = String(b.usuario || '').trim().toLowerCase();
     if (!/^[a-z0-9._-]{3,60}$/.test(usuario)) throw new Rechazo('Usuario inválido: 3 a 60 letras, números, punto, guion', 'invalid-argument');
     const rol = String(b.rol || '');

@@ -139,7 +139,7 @@ const BACKUP = {
   eq(r.ok, true, 'cambiar el propio rol se ignora sin error');
   eq((await adb.collection('perfiles').where('legacy_id', '==', '100').get()).docs[0].get('rol'), 'director', 'el director sigue siendo director');
   eq(await entrar(cdoc, 'doc', 'Docente2026'), true, 'el docente entra');
-  r = await cdoc.call('adminUsuarios', { accion: 'crear', legacy_id: '203', usuario: 'x1', rol: 'docente', institucion_id: 1, clave: 'Docente2026x' });
+  r = await cdoc.call('adminUsuarios', { accion: 'crear', legacy_id: '203', usuario: 'x1doc', rol: 'docente', institucion_id: 1, clave: 'Docente2026x' });
   eq(r.codigo, 'functions/permission-denied', 'un docente no gestiona cuentas');
 
   // ── El servidor recalcula el acceso cuando cambian las designaciones ──
