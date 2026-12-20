@@ -76,7 +76,8 @@ async function ingresar(page, usuario, clave) {
   await page.fill('#inp-user', usuario);
   await page.fill('#inp-pass', clave);
   await page.click('#login-screen button[onclick*="doLogin"]');
-  await page.waitForFunction(() => document.getElementById('sge-consentimiento') || (document.getElementById('login-error') || {}).style?.display === 'block', null, { timeout: 30000 });
+  await page.waitForFunction(() => document.getElementById('sge-consentimiento') || (typeof currentUser !== 'undefined' && currentUser)
+    || (document.getElementById('login-error') || {}).style?.display === 'block', null, { timeout: 30000 });
   const err = await page.evaluate(() => (document.getElementById('login-error') || {}).textContent || '');
   if (await page.$('#sge-consentimiento')) {
     await page.check('#sge-cons-chk');
