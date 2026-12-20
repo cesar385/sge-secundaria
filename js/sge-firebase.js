@@ -84,6 +84,7 @@
   // Estado de la sincronización (sólo en memoria)
   let perfilYo = null, accesoYo = null, accesoJson = '';
   let baseReg = new Map();      // "inst|col|id" → JSON del registro tal como está en el servidor
+  let crudo = new Map();        // "inst|col|id" → datos exactamente como los guarda Firestore (sin normalizar)
   let baseUsr = new Map();      // legacy_id → JSON de la proyección del perfil
   let baseInst = new Map();     // id → JSON de la institución
   let uidDeLegacy = new Map();  // legacy_id → uid de Firebase
@@ -267,7 +268,8 @@
 
     INST_DATA = {};
     INSTITUCIONES.forEach((i) => { INST_DATA[i.id] = createEmptyInstData(); });
-    filas.forEach((r) => aplicarRegistro(r));
+    crudo = new Map();
+    filas.forEach((r) => { aplicarRegistro(r); crudo.set(clave(r.inst, r.col, OBJETOS.includes(r.col) ? 'cfg' : r.rid), r.datos); });
     Object.values(INST_DATA).forEach((d) => COLECCIONES.forEach((c) => { if (Array.isArray(d[c])) d[c].sort(ordenId); }));
 
     try { sgeSanearProfundo(USUARIOS); sgeSanearProfundo(INSTITUCIONES); } catch (e) {}
@@ -319,11 +321,12 @@
         const s = visto.get(ch.doc.id);
         if (s) { s.delete(i); if (s.size) return; visto.delete(ch.doc.id); }
         if (pendiente) return;
-        quitarRegistro(r.inst, r.col, r.rid); baseReg.delete(k); hubo = true;
+        quitarRegistro(r.inst, r.col, r.rid); baseReg.delete(k); crudo.delete(k); hubo = true;
         return;
       }
       (visto.get(ch.doc.id) || visto.set(ch.doc.id, new Set()).get(ch.doc.id)).add(i);
       if (pendiente) return; // hay cambios locales sin subir: ganan los locales
+      crudo.set(k, r.datos);
       const j = JSON.stringify(OBJETOS.includes(r.col) ? r.datos : sgeSanearProfundo(Object.assign({}, r.datos)));
       if (j === local) { baseReg.set(k, j); return; }
       aplicarRegistro(r);
@@ -413,16 +416,19 @@
           : (Array.isArray(v) ? v : []).filter((o) => o && typeof o === 'object').map((o) => { if (o.id == null) o.id = uid(); return [String(o.id), o]; });
         items.forEach(([rid, o]) => {
           const k = clave(inst, col, rid);
-          // Legajo propio: los campos que sólo cambia la dirección vuelven a su valor.
-          if ((col === 'docentes' || col === 'preceptores') && !esGestion(inst) && baseReg.has(k)) {
-            const viejo = JSON.parse(baseReg.get(k));
-            PROTEGIDOS.forEach((p) => { if (p in viejo) o[p] = viejo[p]; else delete o[p]; });
-          }
           const j = JSON.stringify(o);
           actuales.set(k, j);
           if (baseReg.get(k) === j || rechazados.has(k + '\u0000' + j)) return;
           if (!RID_OK.test(rid)) { rechazados.add(k + '\u0000' + j); console.warn('SGE: identificador no válido', k); return; }
-          cambios.push({ k, j, inst, col, rid, datos: limpio(o), eliminado: false });
+          const datos = limpio(o);
+          // Legajo propio: los campos que sólo cambia la dirección (cargo, horas, CBU,
+          // antigüedad…) se envían tal como están en el servidor, aunque el sistema
+          // los haya completado o recalculado en pantalla.
+          if ((col === 'docentes' || col === 'preceptores') && !esGestion(inst) && crudo.has(k)) {
+            const srv = crudo.get(k) || {};
+            PROTEGIDOS.forEach((p) => { if (p in srv) datos[p] = srv[p]; else delete datos[p]; });
+          }
+          cambios.push({ k, j, inst, col, rid, datos, eliminado: false });
         });
       });
     });
@@ -448,7 +454,9 @@
     const cambios = calcularCambios();
     if (!cambios.length) return;
     let rechazos = 0;
-    const aplicar = (c) => { if (c.j === null) baseReg.delete(c.k); else baseReg.set(c.k, c.j); };
+    const aplicar = (c) => {
+      if (c.j === null) { baseReg.delete(c.k); crudo.delete(c.k); } else { baseReg.set(c.k, c.j); crudo.set(c.k, c.datos); }
+    };
     for (let i = 0; i < cambios.length; i += 400) {
       const lote = cambios.slice(i, i + 400);
       const b = db.batch();
@@ -661,7 +669,7 @@
     try { await auth.signOut(); } catch (e) {}
     perfilYo = null; accesoYo = null; accesoJson = '';
     USUARIOS.length = 0; INSTITUCIONES.length = 0; INST_DATA = {}; DB = createEmptyInstData();
-    baseReg = new Map(); baseUsr = new Map(); baseInst = new Map(); rechazados.clear();
+    baseReg = new Map(); crudo = new Map(); baseUsr = new Map(); baseInst = new Map(); rechazados.clear();
     try { await db.clearPersistence(); } catch (e) {}
     const p = document.getElementById('sge-privacidad-btn'); if (p) p.remove();
     if (typeof motivo === 'string') errorLogin(motivo);
