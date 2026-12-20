@@ -16,7 +16,7 @@ function eq(got, want, msg) {
   if (g !== w) { fallas++; console.error(`FALLA ${msg}: obtuve ${g} esperaba ${w}`); } else { oks++; console.log('ok  ' + msg); }
 }
 async function debe(p, msg) { try { await assertSucceeds(p); oks++; console.log('ok  ' + msg); } catch (e) { fallas++; console.error('FALLA ' + msg + ': ' + e.message); } }
-async function noDebe(p, msg) { try { await assertFails(p); oks++; console.log('ok  ' + msg); } catch (e) { fallas++; console.error('FALLA ' + msg + ': se permitió'); } }
+async function noDebe(p, msg) { try { await assertFails(p); oks++; console.log('ok  ' + msg); } catch (e) { fallas++; console.error('FALLA ' + msg + ': ' + (/Expected request to fail/.test(e.message) ? 'se permitió' : e.message)); } }
 
 // ── Datos (mismos que la prueba SQL) ──
 const INST = { 1: { nombre: 'Instituto Regional Federal', estado: 'activa' }, 2: { nombre: 'EPJA N°8', estado: 'activa' } };
@@ -120,7 +120,8 @@ async function cargar(uid) {
 const ref = (db, inst, col, rid) => doc(db, 'registros', docId(String(inst), col, rid));
 function nuevo(db, uid, inst, col, rid, datos) { return setDoc(ref(db, inst, col, rid), fila(inst, col, rid, datos, uid)); }
 async function editar(db, uid, inst, col, rid, cambios, extra) {
-  const actual = (await env.withSecurityRulesDisabled(async (c) => (await getDoc(ref(c.firestore(), inst, col, rid))).data()));
+  let actual;
+  await env.withSecurityRulesDisabled(async (c) => { actual = (await getDoc(ref(c.firestore(), inst, col, rid))).data(); });
   const datos = Object.assign({}, actual.datos, cambios);
   const f = Object.assign({}, actual, { datos }, derivados(col, rid, datos), { actualizado: serverTimestamp(), por: uid }, extra || {});
   return setDoc(ref(db, inst, col, rid), f);
