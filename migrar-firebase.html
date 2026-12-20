@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src https://*.cloudfunctions.net https://*.googleapis.com http://127.0.0.1:5001; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>SGE — Migración única a Firebase</title>
+<script src="js/sge-config.js"></script>
+<script src="vendor/firebase-13.5.1/firebase-app-compat.js"></script>
+<script src="vendor/firebase-13.5.1/firebase-functions-compat.js"></script>
+<style>
+  body{font-family:'Segoe UI',system-ui,sans-serif;background:#f8fafc;color:#1e293b;margin:0;padding:24px}
+  main{max-width:660px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:24px}
+  h1{font-size:20px;color:#1a3a5c;margin:0 0 6px} p,li{font-size:14px;line-height:1.55}
+  label{display:block;font-weight:700;font-size:13px;margin:16px 0 6px}
+  input[type=file]{width:100%;padding:9px;border:1px solid #cbd5e1;border-radius:8px;box-sizing:border-box}
+  button{background:#1a3a5c;color:#fff;border:0;border-radius:8px;padding:10px 16px;font-weight:700;cursor:pointer;margin-top:10px}
+  button:disabled{opacity:.5;cursor:default}
+  button.sec{background:#e2e8f0;color:#1e293b}
+  pre{background:#0f172a;color:#e2e8f0;padding:12px;border-radius:8px;font-size:12px;white-space:pre-wrap;max-height:320px;overflow:auto}
+  .aviso{background:#fef3c7;border:1px solid #fcd34d;border-radius:8px;padding:10px 12px;font-size:13px;margin:10px 0}
+  table{border-collapse:collapse;font-size:13px;margin-top:8px} td{padding:2px 10px 2px 0}
+</style>
+</head>
+<body>
+<main>
+  <h1>Migración única a Firebase</h1>
+  <p>Esta página copia los datos del SGE actual al proyecto de Firebase. Se usa <strong>una sola vez</strong> y sólo funciona mientras el documento <code>privado/bootstrap</code> esté habilitado en la consola de Firebase (ver <code>docs/MIGRACION-FIREBASE.md</code>). Al terminar, la importación se cierra sola.</p>
+  <div class="aviso">Los datos viajan cifrados (HTTPS) directamente a las Cloud Functions del proyecto. Esta página no guarda nada.</div>
+
+  <label>1. Datos a migrar</label>
+  <button class="sec" id="usarLocal" type="button">Usar los datos de este navegador (SGE en GitHub Pages)</button>
+  <div style="font-size:13px;color:#64748b;margin:8px 0 4px">…o elegí un backup descargado desde Configuración → Respaldo:</div>
+  <input type="file" id="archivo" accept="application/json,.json">
+  <div id="resumen" style="font-size:13px;margin-top:8px;color:#475569"></div>
+
+  <button id="importar" type="button" disabled>2. Migrar a Firebase</button>
+  <pre id="salida" hidden></pre>
+</main>
+<script>
+(function(){
+  const CFG = window.SGE_CONFIG || {};
+  const $ = (id) => document.getElementById(id);
+  const mostrar = (t) => { $('salida').hidden = false; $('salida').textContent = t; };
+  const agregar = (t) => { $('salida').hidden = false; $('salida').textContent += t + '\n'; };
+  let estado = null, fns = null;
+  // Para llamar a las Cloud Functions alcanza con el projectId (la migración no inicia sesión).
+  if (!CFG.firebase || !CFG.firebase.projectId) mostrar('Falta el projectId de Firebase en js/sge-config.js.');
+  else {
+    const app = firebase.initializeApp(Object.assign({ apiKey: 'migracion', appId: 'migracion' }, CFG.firebase), 'migracion');
+    fns = app.functions(CFG.firebaseRegion || 'southamerica-east1');
+    if (CFG.firebaseEmuladores) fns.useEmulator('127.0.0.1', 5001);
+  }
+
+  function cargar(obj){
+    const e = obj && (obj.estado || obj);
+    if(!e || !Array.isArray(e.USUARIOS) || !Array.isArray(e.INSTITUCIONES) || typeof e.INST_DATA !== 'object'){
+      $('resumen').textContent = '⚠️ No es un backup del SGE.'; estado = null; $('importar').disabled = true; return;
+    }
+    estado = { USUARIOS: e.USUARIOS, INSTITUCIONES: e.INSTITUCIONES, INST_DATA: e.INST_DATA };
+    let n = 0; Object.values(e.INST_DATA).forEach(d => Object.values(d||{}).forEach(a => { n += Array.isArray(a) ? a.length : (a && typeof a === 'object' ? 1 : 0); }));
+    $('resumen').innerHTML = `✅ <strong>${e.INSTITUCIONES.length}</strong> instituciones · <strong>${e.USUARIOS.length}</strong> cuentas · <strong>${n}</strong> registros` +
+      (e.guardadoEn ? ` · guardado el ${new Date(e.guardadoEn).toLocaleString('es-AR')}` : '');
+    $('importar').disabled = !fns;
+  }
+  $('archivo').onchange = async () => {
+    const f = $('archivo').files[0]; if(!f) return;
+    try { cargar(JSON.parse(await f.text())); } catch(e){ $('resumen').textContent = '⚠️ No se pudo leer el archivo.'; }
+  };
+  $('usarLocal').onclick = () => {
+    let o = null;
+    try { o = JSON.parse(localStorage.getItem('sge_secundaria_estado_v1') || 'null'); } catch(e){}
+    if (!o) { $('resumen').textContent = '⚠️ No hay datos del SGE guardados en este navegador.'; return; }
+    cargar(o);
+  };
+
+  const llamar = async (datos) => (await fns.httpsCallable('importarEstado', { timeout: 540000 })(datos)).data;
+  $('importar').onclick = async () => {
+    if(!estado) return;
+    $('importar').disabled = true; mostrar('Migrando… no cierres la página.\n');
+    try {
+      let r = await llamar({ paso: 'inicio', estado: { USUARIOS: estado.USUARIOS, INSTITUCIONES: estado.INSTITUCIONES } });
+      agregar(`Instituciones: ${r.informe.instituciones} · Cuentas: ${r.informe.cuentas}`);
+      const omitidos = [...r.informe.omitidos];
+      for (const [inst, datos] of Object.entries(estado.INST_DATA)) {
+        r = await llamar({ paso: 'registros', inst, datos });
+        agregar(`Institución ${inst}: ${r.informe.registros} registros`);
+        omitidos.push(...r.informe.omitidos);
+      }
+      r = await llamar({ paso: 'fin' });
+      agregar(`Permisos calculados para ${r.informe.cuentasRecalculadas} cuentas.`);
+      if (omitidos.length) agregar('\nOmitidos:\n- ' + omitidos.join('\n- '));
+      agregar('\n✅ Listo. La importación quedó cerrada. Cada persona entra con su usuario y contraseña de siempre.');
+    } catch (e) {
+      agregar('\n⚠️ ' + (e.message || e));
+      $('importar').disabled = false;
+    }
+  };
+})();
+</script>
+</body>
+</html>

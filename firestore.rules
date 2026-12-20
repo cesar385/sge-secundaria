@@ -1,0 +1,211 @@
+rules_version = '2';
+// ════════════════════════════════════════════════════════════════════════════
+// SGE Secundaria — reglas de seguridad de Firestore
+// Traducción de las políticas RLS de la versión Supabase (supabase/migrations).
+// Lo que cada cuenta puede ver lo calcula el servidor en acceso/{uid}
+// (functions/lib/acceso.js); acá sólo se consulta ese documento.
+// Las listas de colecciones tienen que coincidir con functions/lib/comun.js.
+// ════════════════════════════════════════════════════════════════════════════
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function yo() { return get(/databases/$(database)/documents/acceso/$(request.auth.uid)).data; }
+
+    function grupoDe(col) {
+      return {
+        'docentes':'agente','preceptores':'agente','designaciones':'agente','licencias':'agente',
+        'notificaciones':'agente','reintegros':'agente','conceptosPeriodo':'agente','traslados':'agente',
+        'permutas':'agente','bajasTramite':'agente','certificacionesMedicas':'agente',
+        'antecedentesAgente':'agente','liquidaciones':'agente','liqExcluidas':'agente',
+        'credenciales':'agente','competenciasExtra':'agente','puntajesCap':'agente','solicitudesPlaza':'agente',
+        'alumnos':'alumno','notas':'alumno','asistencias':'alumno','asistenciasMateria':'alumno',
+        'justificaciones':'alumno','movimientosAlumnos':'alumno','pases':'alumno','materiasAdeudadas':'alumno',
+        'serviciosAlumno':'alumno','preinscripciones':'alumno','calificacionesAdultos':'alumno',
+        'solicitudesCambio':'alumno',
+        'cursos':'institucional','plazas':'institucional','comunicados':'institucional',
+        'diasClase':'institucional','cierreNotas':'institucional','configBoletin':'institucional',
+        'auditoriaAlumnos':'gestion','liquidacionCfg':'gestion'
+      }.get(col, null);
+    }
+    function esTramite(col) {
+      return col in ['licencias','solicitudesPlaza','traslados','permutas','bajasTramite',
+        'certificacionesMedicas','reintegros','credenciales','justificaciones',
+        'antecedentesAgente','competenciasExtra','puntajesCap'];
+    }
+    function estadoDe(d) { return d.get('estado', '') is string ? d.get('estado', '') : ''; }
+    // Estados que sólo fija la dirección (aprobado, emitido, rechazado…)
+    function resuelto(d) {
+      return estadoDe(d).lower().matches('^(aprob|activ|emitid|actualiz|justific|autoriz|otorg|resuel|finaliz|cerrad|rechaz|denegad).*');
+    }
+    // Igual que private.a_bigint: entero o texto con dígitos → texto; si no, null.
+    function num(v) {
+      return v is int ? string(v) : ((v is string && v.matches('-?[0-9]{1,15}')) ? v : null);
+    }
+    function docEsperado(col, rid, d) {
+      return col == 'docentes' ? num(rid)
+        : col == 'liquidaciones' ? (d.get('sujetoTipo', '') == 'docente' ? num(d.get('sujetoId', null)) : null)
+        : col == 'credenciales' ? (d.get('campo', '') == 'docenteId' ? num(d.get('personaId', null)) : null)
+        : num(d.get('docenteId', null));
+    }
+    function precEsperado(col, rid, d) {
+      return col == 'preceptores' ? num(rid)
+        : col == 'liquidaciones' ? (d.get('sujetoTipo', '') == 'preceptor' ? num(d.get('sujetoId', null)) : null)
+        : col == 'credenciales' ? (d.get('campo', '') == 'preceptorId' ? num(d.get('personaId', null)) : null)
+        : num(d.get('preceptorId', null));
+    }
+    function aluEsperado(col, rid, d) {
+      return col == 'alumnos' ? num(rid) : num(d.get('alumnoId', null));
+    }
+
+    // ── Alcance de la cuenta (a = acceso/{uid}) ──────────────────────────────
+    function gestionEn(a, inst) { return a.admin == true || inst in a.gestion; }
+    function esMio(a, r) {
+      return (r.doc != null && r.doc in a.docentes.get(r.inst, []))
+          || (r.prec != null && r.prec in a.preceptores.get(r.inst, []));
+    }
+    function veAlumno(a, inst, alu) {
+      return gestionEn(a, inst)
+          || inst in a.preceptor
+          || (inst in a.docente && alu != null && alu in a.alumnosDocente.get(inst, []))
+          || (inst in a.familia && alu != null && alu in a.alumnosFamilia.get(inst, []));
+    }
+    function esFamilia(a) { return a.rol in ['padre', 'alumno']; }
+
+    function puedeLeer(a, r) {
+      return a.activo == true && (
+           gestionEn(a, r.inst)
+        || (r.grupo == 'institucional' && r.inst in a.miembro)
+        || (r.grupo == 'agente' && esMio(a, r))
+        || (r.grupo == 'alumno' && veAlumno(a, r.inst, r.alu))
+        // La dirección ve las licencias de OTRA escuela que afectan plazas suyas.
+        || (r.col == 'licencias' && r.get('plazaInsts', []).hasAny(a.gestion)));
+    }
+    function puedeCrear(a, r) {
+      return a.activo == true && (
+           gestionEn(a, r.inst)
+        || (r.inst in a.preceptor && (r.grupo == 'alumno' || r.col in ['comunicados', 'diasClase']))
+        || (r.col in ['notas', 'asistencias', 'asistenciasMateria', 'calificacionesAdultos']
+            && r.inst in a.docente && veAlumno(a, r.inst, r.alu))
+        || (esTramite(r.col) && r.grupo == 'agente' && esMio(a, r))
+        || (r.col in ['justificaciones', 'solicitudesCambio'] && esFamilia(a) && veAlumno(a, r.inst, r.alu)));
+    }
+    function puedeEditar(a, r) {
+      return a.activo == true && (
+           gestionEn(a, r.inst)
+        || (r.inst in a.preceptor && r.col != 'alumnos'
+            && (r.grupo == 'alumno' || r.col in ['comunicados', 'diasClase']))
+        || (r.col in ['notas', 'asistencias', 'asistenciasMateria', 'calificacionesAdultos']
+            && r.inst in a.docente && veAlumno(a, r.inst, r.alu))
+        || ((esTramite(r.col) || r.col in ['notificaciones', 'docentes', 'preceptores'])
+            && r.grupo == 'agente' && esMio(a, r))
+        || (r.col == 'justificaciones' && esFamilia(a) && veAlumno(a, r.inst, r.alu)));
+    }
+
+    // ── Reglas de negocio que el navegador no puede saltear ─────────────────
+    // (antes: trigger private.guardia_registros). La dirección no tiene estas limitaciones.
+    function guardiaAlta(r) { return !(esTramite(r.col) && resuelto(r.datos)); }
+    function guardiaCambio(o, r) {
+      // Trámites: quien los inicia no puede darlos por aprobados ni tocarlos ya resueltos.
+      return (!esTramite(r.col) || (
+          (!resuelto(r.datos) || estadoDe(o.datos) == estadoDe(r.datos))
+          && (!resuelto(o.datos) || o.datos == r.datos)))
+        // Notificaciones: el destinatario sólo puede marcarlas como leídas.
+        && (r.col != 'notificaciones' || (
+          r.datos.diff(o.datos).affectedKeys().hasOnly(['leida', 'leido', 'vista', 'fechaLectura'])
+          && r.eliminado == o.eliminado))
+        // Legajo propio: datos personales sí; cargo, horas, situación, CBU, etc. no.
+        && (!(r.col in ['docentes', 'preceptores']) || (
+          !r.datos.diff(o.datos).affectedKeys().hasAny(['cargo', 'horas', 'estado', 'rolInstitucional',
+            'materia', 'fechaIngreso', 'escalafon', 'cursos', 'antiguedad', 'otrasInstituciones', 'cbu'])
+          && r.eliminado == o.eliminado));
+    }
+
+    // Forma de un registro: los campos derivados tienen que coincidir con los datos.
+    function formaOk(id, r) {
+      return r.keys().hasOnly(['inst', 'col', 'grupo', 'rid', 'datos', 'eliminado', 'doc', 'prec', 'alu',
+                               'plazaInsts', 'actualizado', 'por'])
+        && r.inst is string && r.col is string && r.rid is string
+        && r.rid.matches('[A-Za-z0-9_.:-]{1,100}')
+        && id == r.inst + '__' + r.col + '__' + r.rid
+        && grupoDe(r.col) != null && r.grupo == grupoDe(r.col)
+        && r.datos is map && r.eliminado is bool
+        && r.doc == docEsperado(r.col, r.rid, r.datos)
+        && r.prec == precEsperado(r.col, r.rid, r.datos)
+        && r.alu == aluEsperado(r.col, r.rid, r.datos)
+        && r.por == request.auth.uid
+        && r.actualizado == request.time;
+    }
+
+    // ── Registros de cada institución ────────────────────────────────────────
+    match /registros/{id} {
+      allow read: if request.auth != null && puedeLeer(yo(), resource.data);
+      allow create: if request.auth != null
+        && formaOk(id, request.resource.data)
+        && !('plazaInsts' in request.resource.data)
+        && (gestionEn(yo(), request.resource.data.inst) || guardiaAlta(request.resource.data))
+        && puedeCrear(yo(), request.resource.data);
+      allow update: if request.auth != null
+        && formaOk(id, request.resource.data)
+        && request.resource.data.get('plazaInsts', []) == resource.data.get('plazaInsts', [])
+        && puedeEditar(yo(), resource.data)
+        && puedeEditar(yo(), request.resource.data)
+        && (gestionEn(yo(), request.resource.data.inst) || guardiaCambio(resource.data, request.resource.data));
+      // Borrado físico: sólo el administrador. El resto usa la baja lógica (eliminado = true).
+      allow delete: if request.auth != null && yo().admin == true;
+    }
+
+    // ── Instituciones ────────────────────────────────────────────────────────
+    match /instituciones/{id} {
+      allow read: if request.auth != null && (yo().admin == true || id in yo().todas);
+      allow create: if request.auth != null && yo().admin == true
+        && request.resource.data.id is int && string(request.resource.data.id) == id
+        && request.resource.data.actualizado == request.time;
+      // La dirección edita los datos de su escuela, pero no la suspende ni la reactiva.
+      allow update: if request.auth != null && gestionEn(yo(), id)
+        && request.resource.data.id == resource.data.id
+        && (yo().admin == true || request.resource.data.estado == resource.data.estado)
+        && request.resource.data.actualizado == request.time;
+    }
+
+    // ── Cuentas (altas, bajas, roles y vínculos: sólo la función adminUsuarios) ─
+    match /perfiles/{uid} {
+      allow read: if request.auth != null && (uid == request.auth.uid || vePerfil(yo(), resource.data));
+      // Perfil propio: sólo datos personales, aceptación de la política de privacidad
+      // y dejar de exigir el cambio de contraseña.
+      allow update: if request.auth != null && uid == request.auth.uid
+        && resource.data.estado == 'activo'
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['datos', 'acepto_privacidad_at', 'debe_cambiar_clave', 'actualizado', 'por'])
+        && request.resource.data.datos is map
+        && (!('acepto_privacidad_at' in request.resource.data.diff(resource.data).affectedKeys())
+            || request.resource.data.acepto_privacidad_at == request.time)
+        && (!('debe_cambiar_clave' in request.resource.data.diff(resource.data).affectedKeys())
+            || request.resource.data.debe_cambiar_clave == false)
+        && request.resource.data.actualizado == request.time
+        && request.resource.data.por == request.auth.uid;
+
+      function vePerfil(a, p) {
+        return a.activo == true && (
+             a.admin == true
+          || string(p.institucion_id) in a.gestion
+          || p.get('instsVinc', []).hasAny(a.gestion)
+          // El alumno ve a los familiares vinculados con él.
+          || (p.rol == 'padre' && a.rol == 'alumno' && a.miAlumno != null
+              && p.institucion_id == a.instPrincipal
+              && a.miAlumno in p.vinculos.get('hijoIds', [])));
+      }
+    }
+
+    // Qué puede ver cada cuenta: lo calcula el servidor; cada uno lee sólo el suyo.
+    match /acceso/{uid} {
+      allow read: if request.auth != null && uid == request.auth.uid;
+    }
+
+    // Auditoría: sólo lectura, para el administrador y la dirección de cada escuela.
+    match /auditoria/{id} {
+      allow read: if request.auth != null && gestionEn(yo(), resource.data.inst);
+    }
+
+    // Todo lo demás (privado/*, claves del sistema anterior, intentos): sólo el servidor.
+  }
+}
