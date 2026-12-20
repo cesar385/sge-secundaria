@@ -40,3 +40,34 @@ jobs:
           NODE_PATH=/tmp/jsdom/node_modules node pruebas/roles.test.js | tee /tmp/roles.txt
           ! grep -q '^FALLA' /tmp/roles.txt
           NODE_PATH=/tmp/jsdom/node_modules node pruebas/cliente.test.js
+
+  # Publica en Firebase sólo si todas las pruebas pasaron, en main, y si el
+  # proyecto ya está configurado (variable FIREBASE_PROJECT_ID y secreto
+  # FIREBASE_SERVICE_ACCOUNT, ver docs/MIGRACION-FIREBASE.md).
+  publicar:
+    needs: emuladores
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.FIREBASE_PROJECT_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency: firebase-publicar
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Dependencias
+        run: |
+          npm ci --prefix functions
+          npm install --no-audit --no-fund --no-save firebase-tools@16 --prefix /tmp/fbt
+      - name: Credenciales
+        env:
+          CLAVE: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          test -n "$CLAVE" || { echo "Falta el secreto FIREBASE_SERVICE_ACCOUNT"; exit 1; }
+          printf '%s' "$CLAVE" > "$RUNNER_TEMP/sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
+      - name: Publicar reglas, índices, funciones y sitio
+        run: /tmp/fbt/node_modules/.bin/firebase deploy --project "${{ vars.FIREBASE_PROJECT_ID }}" --only firestore,functions,hosting --force --non-interactive
+      - name: Borrar credenciales
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"

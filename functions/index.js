@@ -32,6 +32,8 @@ const CLAVE_MIN = 10;
 // Orígenes desde los que se aceptan llamadas (Firebase Hosting del proyecto).
 const ORIGENES = [/\.web\.app$/, /\.firebaseapp\.com$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 const OPC = { cors: ORIGENES, enforceAppCheck: false };
+// La migración se hace desde el SGE anterior (GitHub Pages), donde están los datos.
+const OPC_IMPORTAR = { cors: [...ORIGENES, 'https://cesar385.github.io'], timeoutSeconds: 540, memory: '512MiB' };
 
 class Rechazo extends HttpsError {
   constructor(msg, code = 'permission-denied') { super(code, msg); }
@@ -338,7 +340,7 @@ function filaRegistro(inst, col, o, idx) {
     derivados(col, rid, o), { actualizado: FieldValue.serverTimestamp(), por: 'importacion' });
 }
 
-exports.importarEstado = onCall(Object.assign({ timeoutSeconds: 540, memory: '512MiB' }, OPC), async (req) => {
+exports.importarEstado = onCall(OPC_IMPORTAR, async (req) => {
   await exigirBootstrap();
   const b = req.data || {};
   const informe = { instituciones: 0, registros: 0, cuentas: 0, omitidos: [] };

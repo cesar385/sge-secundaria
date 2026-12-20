@@ -129,7 +129,7 @@ const ev = (page, expr) => page.evaluate(expr);
   eq(await ev(page, 'Object.keys(INST_DATA)'), ['1'], 'el docente sólo carga su escuela');
   eq(await ev(page, 'INST_DATA[1].alumnos.map(a => a.nombre)'), ['Ana'], 'el docente ve sólo los alumnos de su curso');
   eq(await ev(page, 'INST_DATA[1].docentes.map(d => d.id)'), [11], 'el docente ve sólo su legajo');
-  eq(await ev(page, 'INST_DATA[1].auditoriaAlumnos.length'), 0, 'el docente no ve el registro de eliminaciones');
+  eq(await ev(page, '(INST_DATA[1].auditoriaAlumnos || []).length'), 0, 'el docente no ve el registro de eliminaciones');
   eq(await ev(page, 'USUARIOS.map(u => u.usuario)'), ['doc'], 'el docente ve sólo su cuenta');
   await ev(page, '{ const d = INST_DATA[1].docentes[0]; d.telefono = "3454000000"; d.cargo = "Director/a"; guardarEstado(); }');
   await hasta(async () => (await adb.doc('registros/1__docentes__11').get()).get('datos.telefono') === '3454000000', 'el docente actualiza su teléfono');
