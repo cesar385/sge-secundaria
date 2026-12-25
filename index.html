@@ -1649,6 +1649,7 @@ function guardarEstado(){
   // (js/sge-supabase.js reemplaza esta función al cargar).
   if(window.SGE_SUPABASE_ACTIVO) return true;
   try{ asegurarNroExpDesignacionesTodas(); }catch(e){}
+  try{ sgeUnificarCredenciales(); }catch(e){}
   sgeSanearEstado();
   try{
     const snapshot = {
@@ -3591,6 +3592,7 @@ function renderAdmin(sec){
   const itemsGlobal = isInstUser ? [] : [
     {id:'instituciones', icon:'🏫', label:'Instituciones',   grupo:'general'},
     {id:'usuarios',      icon:'👥', label:'Usuarios',         grupo:'general'},
+    ...(currentUser&&currentUser.rol==='admin'?[{id:'credenciales-todas', icon:'🪪', label:'Credenciales', grupo:'general'}]:[]),
     {id:'mi-legajo',     icon:'📋', label:'Mi Legajo',        grupo:'personal'},
     {id:'configuracion', icon:'⚙️', label:'Configuración',    grupo:'general'},
   ];
@@ -3656,6 +3658,7 @@ function renderAdmin(sec){
   else if(sec==='preceptores')    content=renderPreceptoresAdmin();
   else if(sec==='cert-medicas')   content=renderCertificacionesMedicas();
   else if(sec==='credenciales')   content=isInstUser?renderDashboard():renderCredencialesAdmin();
+  else if(sec==='credenciales-todas') content=renderCredencialesGlobal();
   else if(sec==='liquidaciones')  content=puedeLiquidar()?renderLiquidaciones():`${sectionHeader('Liquidaciones')}<div class="alert-info">Las liquidaciones las gestiona el Administrador.</div>`;
   else if(sec==='alumnos')        content=renderAlumnos();
   else if(sec==='lua')            content=renderLUA();
@@ -4921,6 +4924,7 @@ function checkDesignacionesVencidas(){
   // «STF» es la sigla de «Sup. Término Fijo»: se unifica para que se agrupen y cuenten juntas.
   conjuntos.forEach(data=>{ ['designaciones','plazas'].forEach(k=>(data[k]||[]).forEach(x=>{ if(x&&x.caracter==='STF'){ x.caracter='Sup. Término Fijo'; cambios++; } })); });
   try{ cambios+=sgeUnificarAntiguedades(); }catch(e){}
+  try{ cambios+=sgeUnificarCredenciales(); }catch(e){}
   conjuntos.forEach(data=>{
     (data.designaciones||[]).forEach(d=>{
       if((d.estado==='activa'||d.estado==='licencia')&&d.hasta&&String(d.hasta).slice(0,10)<hoy){
@@ -17968,6 +17972,124 @@ function crdCredencialTabHTML(ag,rc){
   return banner+crdAvisoPeriodo(ag)+`<div style="background:#e5e7eb;padding:14px;border-radius:10px;overflow:auto;max-height:min(66vh,620px);border:1px solid #d1d5db">${crdPaginaHTML(ag,v)}</div>`;
 }
 
+// ── Credenciales únicas por persona en todas las instituciones ─────────────
+// Un/a agente con el mismo DNI (docente o preceptor/a) tiene una sola
+// credencial con los mismos títulos, antecedentes, competencias y puntajes en
+// todas las instituciones. Lo de la institución actual manda; las bajas se
+// recuerdan (credBorrados) para que no reaparezcan desde otra institución.
+const SGE_COL_CRED=['credenciales','antecedentesAgente','competenciasExtra','puntajesCap','credencialesSage'];
+function sgeCredRef(r){
+  if(!r) return null;
+  if(r.campo&&r.personaId!=null) return {campo:r.campo,id:r.personaId,estilo:'campo'};
+  if(r.docenteId!=null) return {campo:'docenteId',id:r.docenteId,estilo:'directo'};
+  if(r.preceptorId!=null) return {campo:'preceptorId',id:r.preceptorId,estilo:'directo'};
+  return null;
+}
+function sgeCredLocal(r,estilo,campo,id){
+  const c=JSON.parse(JSON.stringify(r));
+  if(estilo==='campo'){ c.campo=campo; c.personaId=id; if('docenteId' in c||'preceptorId' in c){ delete c.docenteId; delete c.preceptorId; c[campo]=id; } }
+  else { delete c.docenteId; delete c.preceptorId; c[campo]=id; }
+  return c;
+}
+// Personas por DNI: [{data, campo, id}] en cada institución donde está
+function sgeCredPersonas(){
+  const mapa={};
+  Object.keys(INST_DATA||{}).forEach(k=>{ const data=INST_DATA[k]; if(!data) return;
+    [['docentes','docenteId'],['preceptores','preceptorId']].forEach(([col,campo])=>(data[col]||[]).forEach(p=>{
+      const dni=_normDni(p.dni); if(!dni) return;
+      (mapa[dni]=mapa[dni]||[]);
+      if(!mapa[dni].some(e=>e.data===data&&e.campo==='docenteId')) mapa[dni].push({data,instKey:k,campo,id:p.id,obj:p});
+    }));
+  });
+  return mapa;
+}
+function sgeUnificarCredenciales(){
+  let cambios=0;
+  const mapa=sgeCredPersonas();
+  Object.values(mapa).forEach(ents=>{
+    if(ents.length<2) return;
+    // bajas: lo que estaba sincronizado y ya no está en una institución se borró ahí
+    const borr=new Set();
+    ents.forEach(e=>{ (e.data.credBorrados||[]).forEach(x=>borr.add(String(x)));
+      const vis=(e.data.credSync||{})[_normDni(e.obj.dni)]||{};
+      SGE_COL_CRED.forEach(col=>{ const ahora=new Set((e.data[col]||[]).filter(r=>{const f=sgeCredRef(r);return f&&f.campo===e.campo&&f.id===e.id;}).map(r=>String(r.id)));
+        (vis[col]||[]).forEach(x=>{ if(!ahora.has(String(x))) borr.add(String(x)); }); });
+    });
+    const orden=ents.slice().sort((a,b)=>(b.data===DB)-(a.data===DB));   // la institución actual primero
+    SGE_COL_CRED.forEach(col=>{
+      const union=new Map();   // id → {rec, estilo}
+      orden.forEach(e=>(e.data[col]||[]).forEach(r=>{ const f=sgeCredRef(r); if(!f||f.campo!==e.campo||f.id!==e.id) return;
+        const k=String(r.id); if(!borr.has(k)&&!union.has(k)) union.set(k,{rec:r,estilo:f.estilo}); }));
+      ents.forEach(e=>{
+        const arr=e.data[col]=Array.isArray(e.data[col])?e.data[col]:[];
+        const mios=arr.filter(r=>{const f=sgeCredRef(r);return f&&f.campo===e.campo&&f.id===e.id;});
+        const otros=arr.filter(r=>!mios.includes(r));
+        const nuevos=[...union.values()].map(u=>{ const loc=mios.find(r=>String(r.id)===String(u.rec.id));
+          return loc===u.rec?loc:sgeCredLocal(u.rec,u.estilo,e.campo,e.id); });
+        if(JSON.stringify(mios)!==JSON.stringify(nuevos)){ e.data[col]=otros.concat(nuevos); cambios++; }
+      });
+    });
+    ents.forEach(e=>{ const dni=_normDni(e.obj.dni);
+      if(borr.size){ const b=new Set((e.data.credBorrados||[]).map(String)); borr.forEach(x=>b.add(x)); e.data.credBorrados=[...b]; }
+      e.data.credSync=e.data.credSync||{};
+      e.data.credSync[dni]=Object.fromEntries(SGE_COL_CRED.map(col=>[col,(e.data[col]||[]).filter(r=>{const f=sgeCredRef(r);return f&&f.campo===e.campo&&f.id===e.id;}).map(r=>String(r.id))]));
+    });
+  });
+  return cambios;
+}
+// Número de credencial único entre todas las instituciones
+function crdSiguienteNro(anio){
+  const usados=new Set();
+  Object.values(INST_DATA||{}).forEach(d=>((d&&d.credenciales)||[]).forEach(c=>{ if(c.nro&&String(c.nro).startsWith('CR-'+anio)) usados.add(c.nro); }));
+  let n=usados.size+1, nro;
+  do{ nro=`CR-${anio}-${String(n).padStart(4,'0')}`; n++; }while(usados.has(nro));
+  return nro;
+}
+
+// ── Administrador: credenciales de todos los agentes (vista global) ────────
+let crdGlobF={q:'',est:'todos'};
+function crdGlobalLista(){
+  const mapa=sgeCredPersonas(), lista=[];
+  Object.entries(mapa).forEach(([dni,ents])=>{
+    const e=ents.find(x=>x.data===DB)||ents[0];
+    const inst=INSTITUCIONES.find(i=>String(i.id)===String(e.instKey));
+    const info=sgeEnInstitucion(inst?inst.id:null,()=>{ const ag=crdAgenteDe(e.campo,e.id); if(!ag) return null;
+      return {ag,v:crdVigente(ag),p:crdPendiente(ag),u:crdRec(ag),pend:(DB.antecedentesAgente||[]).filter(r=>r[ag.campo]===ag.id&&r.estado==='Pendiente').length}; });
+    if(!info) return;
+    lista.push(Object.assign(info,{dni,instId:inst?inst.id:null,insts:ents.map(x=>{const i=INSTITUCIONES.find(j=>String(j.id)===String(x.instKey));return i?i.nombre:'';}).filter(Boolean)}));
+  });
+  return lista.sort((a,b)=>crdNombre(a.ag.obj).localeCompare(crdNombre(b.ag.obj)));
+}
+function crdGlobalIr(instId,accion,campo,id){
+  if(!currentUser||currentUser.rol!=='admin') return;
+  const n=isNaN(Number(instId))?instId:Number(instId);
+  if(!INST_DATA[n]) return;
+  currentInstitucionId=n; DB=INST_DATA[n]; renderTopbar(); renderAdmin('credenciales');
+  setTimeout(()=>{ try{ window[accion](campo,id); }catch(e){} },30);
+}
+function renderCredencialesGlobal(){
+  if(!currentUser||currentUser.rol!=='admin') return `${sectionHeader('Credenciales')}<div class="alert-info">Sólo el Administrador ve las credenciales de todas las instituciones.</div>`;
+  try{ if(sgeUnificarCredenciales()) guardarEstado(); }catch(e){}
+  const L=crdGlobalLista(), q=(crdGlobF.q||'').toLowerCase();
+  const estDe=x=>x.p?'sol':x.pend?'val':x.v?'em':'sin';
+  const cnt=k=>L.filter(x=>estDe(x)===k).length;
+  const kpi=(l,n,c,e)=>`<button onclick="crdGlobF.est='${e}';navigate('credenciales-todas')" style="flex:1;min-width:140px;background:#fff;border:1.5px solid ${crdGlobF.est===e?c:'#e2e8f0'};border-top:4px solid ${c};border-radius:10px;padding:12px;cursor:pointer;font-family:inherit;text-align:left"><div style="font-size:24px;font-weight:900;color:${c}">${n}</div><div style="font-size:12px;font-weight:700;color:#475569">${l}</div></button>`;
+  const vis=L.filter(x=>(crdGlobF.est==='todos'||estDe(x)===crdGlobF.est)&&(!q||(crdNombre(x.ag.obj)+' '+x.dni).toLowerCase().includes(q)));
+  const b=(l,x,acc,cls='btn-ghost')=>`<button class="btn ${cls} btn-sm" onclick="crdGlobalIr('${x.instId}','${acc}','${x.ag.campo}',${x.ag.id})">${l}</button>`;
+  const filas=vis.map(x=>{
+    const st=x.u?crdEstadoBadge(sgeEnInstitucion(x.instId,()=>crdEstadoEf(x.u,x.ag))):'<span style="color:#94a3b8;font-size:12px">Sin credencial</span>';
+    return `<tr style="border-bottom:1px solid #f1f5f9"><td style="padding:9px 12px;font-weight:700">${crdEsc(crdNombre(x.ag.obj))}</td><td style="padding:9px 12px">${crdEsc(x.ag.obj.dni||'—')}</td>
+      <td style="padding:9px 12px;font-size:12px;color:#475569">${x.insts.map(crdEsc).join('<br>')}</td>
+      <td style="padding:9px 12px">${st}${x.pend?`<div style="font-size:11px;color:#92400e;margin-top:3px">${x.pend} título(s)/antecedente(s) a validar</div>`:''}</td>
+      <td style="padding:9px 12px">${crdEsc(x.v?x.v.nro:'—')}${x.v&&x.v.vigencia?`<div style="font-size:11px;color:#64748b">hasta ${fmtDate(x.v.vigencia)}</div>`:''}</td>
+      <td style="padding:9px 12px;white-space:nowrap;display:flex;gap:5px;flex-wrap:wrap">${x.pend?b('✅ Validar',x,'crdIrValidar','btn-primary'):''}${b('🎓 Títulos',x,'crdTitModal')}${b('📎 Antecedentes',x,'crdAntModal')}${b('📊 Puntajes',x,'crdVerPuntajes')}${b(x.v?'🔁 Actualizar':'🪪 Emitir',x,'crdEmitirModal',x.v?'btn-ghost':'btn-primary')}</td></tr>`;
+  }).join('');
+  return `${sectionHeader('Credenciales')}
+   <div class="alert-info" style="margin-bottom:14px">🪪 Cada agente tiene <strong>una sola credencial</strong>, igual en todas las instituciones donde trabaja (se identifica por DNI). Desde acá el Administrador valida títulos y antecedentes y emite las credenciales.</div>
+   <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">${kpi('Solicitudes pendientes',cnt('sol'),'#d97706','sol')}${kpi('Títulos / antecedentes a validar',cnt('val'),'#b45309','val')}${kpi('Credenciales emitidas',cnt('em'),'#166534','em')}${kpi('Sin credencial',cnt('sin'),'#64748b','sin')}${kpi('Todos los agentes',L.length,'#1a3a5c','todos')}</div>
+   <input class="form-input" style="max-width:300px;margin-bottom:12px" placeholder="Buscar por nombre o DNI" value="${crdEsc(crdGlobF.q)}" oninput="crdGlobF.q=this.value;clearTimeout(window._crdGq);window._crdGq=setTimeout(()=>{navigate('credenciales-todas');const i=document.querySelector('input[placeholder=\\'Buscar por nombre o DNI\\']');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length);}},300)">
+   <div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr>${['Agente','DNI','Instituciones','Estado','N° / Vigencia','Acciones'].map(h=>`<th style="padding:9px 12px;background:#f1f5f9;color:#334155;text-align:left;border-bottom:2px solid #cbd5e1">${h}</th>`).join('')}</tr></thead><tbody>${filas||'<tr><td colspan="6" style="padding:20px;text-align:center;color:#94a3b8">Sin agentes para mostrar</td></tr>'}</tbody></table></div>`;
+}
 // ── Administrador: emisión ──
 function renderCredencialesAdmin(){
   if(!puedeEmitirCredencial()) return `${sectionHeader('Credenciales')}<div class="alert-info">Las credenciales las emite el Administrador o la Institución.</div>`;
@@ -18034,7 +18156,7 @@ function crdEmitir(campo,id){
   const yaEmitida=!!crdVigente(ag);
   const motivo=(rec&&rec.estado==='Solicitada'&&rec.motivo)?rec.motivo:crdMotivoAuto(ag);
   if(!rec){ rec={id:uid(),campo:ag.campo,personaId:id,creada:Date.now(),fechaSolicitud:hoy}; lista.push(rec); }
-  if(!rec.nro) rec.nro=`CR-${anio}-${String(lista.filter(c=>c.nro&&c.nro.startsWith('CR-'+anio)).length+1).padStart(4,'0')}`;
+  if(!rec.nro) rec.nro=crdSiguienteNro(anio);
   if(!rec.fechaPrimeraEmision) rec.fechaPrimeraEmision=hoy;
   Object.assign(rec,{estado:yaEmitida?'Actualizada':'Emitida',emitida:true,motivo,fechaEmision:hoy,fechaResolucion:hoy,vigencia:vig,
     emitidaPor:nombreActor()||currentUser.usuario,obsEmision:document.getElementById('crd-eobs')?.value||'',
