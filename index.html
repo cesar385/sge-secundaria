@@ -13277,6 +13277,12 @@ function bannerTitulosValidadosHTML(persona, filterField){
 function renderAntecedentesSageHTML(doc, filterField){
   return `<div id="antecedentes-sage-box">${_renderAntecedentesSageInner(doc, filterField)}</div>`;
 }
+function capTablaFiltrar(inp){
+  const tabla=inp.closest('table'); if(!tabla) return;
+  const fs=[...tabla.querySelectorAll('input[data-col]')].map(i=>[+i.dataset.col,crdNorm(i.value.trim())]).filter(x=>x[1]);
+  let n=0; tabla.querySelectorAll('tr.cap-fila').forEach(tr=>{ const ok=fs.every(([c,v])=>crdNorm(tr.cells[c]?tr.cells[c].innerText:'').includes(v)); tr.style.display=ok?'':'none'; if(ok) n++; });
+  const cont=tabla.parentElement, cab=cont&&cont.previousElementSibling, cn=cab&&cab.querySelector('.cap-n'); if(cn) cn.textContent=n;
+}
 function _renderAntecedentesSageInner(doc, filterField, conPuntaje){
   const capacitaciones = parseCapacitacionesDoc(doc.cursos);
   // Capacitaciones cargadas por el/la agente (antecedentes estructurados): también van en la tabla
@@ -13291,11 +13297,14 @@ function _renderAntecedentesSageInner(doc, filterField, conPuntaje){
       });
     });
   }
+  // Antecedentes de la credencial de SAGE del agente (si está cargada)
+  try{ const S=crdSageDe({obj:doc}); if(S) S.ant.forEach(a=>capacitaciones.push({nombre:esc(a.n),tematica:'',fechaInicio:'',fechaFin:a.f||'',cursado:'',hCat:'',anio:String(a.f||'').slice(-4),resolucion:esc(a.r||''),caracter:'',ptSage:parseFloat(a.p)||0,sage:true})); }catch(e){}
+  const ptCap=c=>c.rechazada?0:(c.ptSage!=null?c.ptSage:crdPuntajeCap(c.hCat));
   const headCols=['Nombre','Temática','Fecha Inicio','Fecha Fin','Cursado','H Cat','Año','Resolución','Carácter'].concat(conPuntaje?['Puntaje']:[]);
   const theadHTML=`<tr>${headCols.map(c=>`<th style="padding:8px 10px;background:#e2e8f0;color:#334155;font-weight:800;font-size:11.5px;text-align:left;white-space:nowrap;border-bottom:2px solid #cbd5e1">${c}</th>`).join('')}</tr>`;
-  const filterRowHTML=`<tr style="background:#fff">${headCols.map(()=>`<td style="padding:4px 6px;border-bottom:1px solid #e2e8f0"><input class="form-input" style="padding:5px 7px;font-size:11px;width:100%"></td>`).join('')}</tr>`;
+  const filterRowHTML=`<tr style="background:#fff">${headCols.map((_,ci)=>`<td style="padding:4px 6px;border-bottom:1px solid #e2e8f0"><input class="form-input" data-col="${ci}" oninput="capTablaFiltrar(this)" placeholder="Filtrar" style="padding:5px 7px;font-size:11px;width:100%"></td>`).join('')}</tr>`;
   const capRowsHTML = capacitaciones.map((c,i)=>`
-    <tr style="border-bottom:1px solid #f1f5f9;background:${i%2===0?'#fff':'#fafbfc'}">
+    <tr class="cap-fila" style="border-bottom:1px solid #f1f5f9;background:${i%2===0?'#fff':'#fafbfc'}">
       <td style="padding:6px 10px;color:#1e40af;font-weight:600">${c.nombre}</td>
       <td style="padding:6px 10px">${c.tematica}</td>
       <td style="padding:6px 10px;white-space:nowrap">${c.fechaInicio||'—'}</td>
@@ -13305,7 +13314,7 @@ function _renderAntecedentesSageInner(doc, filterField, conPuntaje){
       <td style="padding:6px 10px;text-align:center">${c.anio}</td>
       <td style="padding:6px 10px">${c.resolucion}</td>
       <td style="padding:6px 10px">${c.caracter}</td>
-      ${conPuntaje?`<td style="padding:6px 10px;text-align:center;font-weight:800;color:#1a3a5c">${c.rechazada?'0.00':crdPuntajeCap(c.hCat).toFixed(2)}</td>`:''}
+      ${conPuntaje?`<td style="padding:6px 10px;text-align:center;font-weight:800;color:#1a3a5c">${ptCap(c).toFixed(2)}</td>`:''}
     </tr>`).join('');
 
   const titulos = parseTitulosDoc(doc);
@@ -13316,11 +13325,11 @@ function _renderAntecedentesSageInner(doc, filterField, conPuntaje){
     </div>`).join('') : `<div style="color:#94a3b8;font-size:13px;padding:16px;text-align:center;background:#f8fafc;border-radius:8px">Sin títulos cargados</div>`;
 
   return `
-    <div style="font-weight:800;color:#fff;background:#1a3a5c;padding:8px 14px;font-size:13px;border-radius:8px 8px 0 0">Capacitaciones Del Agente</div>
-    <div style="overflow-x:auto">
+    <div style="font-weight:800;color:#fff;background:#1a3a5c;padding:8px 14px;font-size:13px;border-radius:8px 8px 0 0;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>Capacitaciones Del Agente</span><span style="font-weight:600;font-size:12px;opacity:.9"><span class="cap-n">${capacitaciones.length}</span> registradas</span></div>
+    <div style="overflow:auto;max-height:min(65vh,600px)">
       <table style="width:100%;border-collapse:collapse;font-size:12px">
         <thead>${theadHTML}${filterRowHTML}</thead>
-        <tbody>${capacitaciones.length?capRowsHTML+(conPuntaje?`<tr style="background:#f1f5f9;font-weight:900"><td colspan="${headCols.length-1}" style="padding:8px 10px;text-align:right">Total capacitaciones</td><td style="padding:8px 10px;text-align:center">${capacitaciones.reduce((t,c)=>t+(c.rechazada?0:crdPuntajeCap(c.hCat)),0).toFixed(2)}</td></tr>`:''):`<tr><td colspan="${headCols.length}" style="padding:16px;text-align:center;color:#94a3b8">Sin capacitaciones registradas</td></tr>`}</tbody>
+        <tbody>${capacitaciones.length?capRowsHTML+(conPuntaje?`<tr style="background:#f1f5f9;font-weight:900"><td colspan="${headCols.length-1}" style="padding:8px 10px;text-align:right">Total capacitaciones</td><td style="padding:8px 10px;text-align:center">${capacitaciones.reduce((t,c)=>t+ptCap(c),0).toFixed(2)}</td></tr>`:''):`<tr><td colspan="${headCols.length}" style="padding:16px;text-align:center;color:#94a3b8">Sin capacitaciones registradas</td></tr>`}</tbody>
       </table>
     </div>`;
 }
