@@ -13018,6 +13018,7 @@ function renderAntecedentesEstructuradosHTML(personaId, filterField, puedeValida
 
   function accionesHTML(r){
     if(puedeValidar){
+      if(r.estado==='Pendiente'&&!crdEsAdmin()) return `<span style="font-size:11.5px;color:#92400e">⏳ Pendiente de validación del Administrador</span>`;
       if(r.estado==='Pendiente'){
         return `<button class="btn btn-success btn-sm" onclick="validarAntecedenteAgente(${r.id},'Validado')">✔️ Validar</button>
                 <button class="btn btn-danger btn-sm" onclick="validarAntecedenteAgente(${r.id},'Rechazado')">✖️ Rechazar</button>`;
@@ -13191,7 +13192,7 @@ function editarAntecedenteAgente(id){
 }
 // Validación (director/a, secretario/a o admin) desde el legajo administrativo.
 function validarAntecedenteAgente(id, nuevoEstado){
-  if(!puedeValidarLegajo()){ alert('Sólo el administrador puede validar antecedentes.'); return; }
+  if(!crdEsAdmin()){ showToast('Sólo el Administrador puede validar o rechazar títulos y antecedentes','#991b1b'); return; }
   const rec=(DB.antecedentesAgente||[]).find(r=>r.id===id);
   if(!rec) return;
   let comentario='';
