@@ -550,7 +550,7 @@ function createEmptyInstData(){
     traslados:[], permutas:[], bajasTramite:[], certificacionesMedicas:[], antecedentesAgente:[],
     liquidaciones:[], liqExcluidas:[], credenciales:[], competenciasExtra:[], puntajesCap:[],
     asistenciasMateria:[], preinscripciones:[], movimientosAlumnos:[], pases:[], materiasAdeudadas:[],
-    diasClase:[], cierreNotas:[], serviciosAlumno:[], calificacionesAdultos:[],
+    diasClase:[], cierreNotas:[], serviciosAlumno:[], calificacionesAdultos:[], credencialesSage:[],
   };
 }
 
@@ -1737,7 +1737,7 @@ const ENTIDADES_INST = ['docentes','alumnos','cursos','notas','asistencias','lic
   'conceptosPeriodo','justificaciones','comunicados',
   'traslados','permutas','bajasTramite','certificacionesMedicas','antecedentesAgente',
   'liquidaciones','liqExcluidas','asistenciasMateria','credenciales','competenciasExtra','puntajesCap',
-  'preinscripciones','movimientosAlumnos','pases','materiasAdeudadas','diasClase','cierreNotas','serviciosAlumno','configBoletin'];
+  'preinscripciones','movimientosAlumnos','pases','materiasAdeudadas','diasClase','cierreNotas','serviciosAlumno','configBoletin','credencialesSage'];
 const HOJAS_GLOBALES = ['USUARIOS','INSTITUCIONES'];
 const HOJA_META = 'META';
 const SHEETS_ID_PREDETERMINADO = '15Iz1QYDvUkb86oPXFVDswAl5uvZ_QMrWouZfEhDtVGw';   // planilla de sincronización del sistema
@@ -17592,10 +17592,11 @@ function renderMiCredencial(){
   const tabs=`<div style="background:${rc};border-radius:8px 8px 0 0;padding:6px 8px 0;display:flex;gap:3px;flex-wrap:wrap">${CRD_TABS.map(([id,l])=>`<button onclick="crdTab('${id}')" style="background:${tab===id?'#fff':'transparent'};color:${tab===id?rc:'#fff'};opacity:${tab===id?1:.85};border:none;border-radius:6px 6px 0 0;padding:8px 14px;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;font-family:inherit">${l}</button>`).join('')}</div>`;
   let body='';
   const aviso=['puntajes','analitico','antecedentes'].includes(tab)?crdAvisoPeriodo(ag):'';
-  if(tab==='puntajes') body=crdPuntajesHTML(crdPuntajes(ag),rc);
-  else if(tab==='analitico') body=crdAnaliticoHTML(ag);
-  else if(tab==='titulos') body=crdTitulosHTML(ag);
-  else if(tab==='antecedentes') body=crdAntecedentesHTML(ag);
+  const S=crdSageDe(ag);
+  if(tab==='puntajes') body=S?crdSagePuntajesHTML(S,rc):crdPuntajesHTML(crdPuntajes(ag),rc);
+  else if(tab==='analitico') body=S?crdSageAnaliticoHTML(S):crdAnaliticoHTML(ag);
+  else if(tab==='titulos') body=S?crdSageTitulosHTML(S):crdTitulosHTML(ag);
+  else if(tab==='antecedentes') body=S?crdSageAntecedentesHTML(S):crdAntecedentesHTML(ag);
   else if(tab==='solicitud') body=crdSolicitudHTML(ag,rc);
   else body=crdCredencialTabHTML(ag,rc);
   return `<div style="max-width:1100px">${header}${tabs}<div style="background:#f8fafc;border-radius:0 0 12px 12px;padding:20px;box-shadow:0 1px 6px rgba(0,0,0,.07);border-top:1px solid #e2e8f0">${aviso}${body}</div></div>`;
@@ -17868,8 +17869,74 @@ function crdAvisoPeriodo(ag){
   if(rec&&rec.estado==='Solicitada') return caja('#ecfdf5','#a7f3d0','#065f46',`🟢 Período de ${crdEstadoEf(rec,ag)==='En revisión'?'revisión':'emisión'}: los puntajes se actualizan automáticamente en la credencial hasta que sea emitida.`);
   return '';
 }
+// ── Datos de SAGE (Actualización Provisoria) en Mi credencial ───────────────
+// Si el agente tiene cargada su credencial de SAGE (por DNI), las pestañas
+// Puntajes, Analítico, Títulos y Antecedentes muestran esos datos y la
+// credencial imprime sus cargos y puntajes.
+function crdDniNorm(v){ return String(v||'').replace(/\D/g,''); }
+function crdSageDe(ag){ const dni=crdDniNorm(ag&&ag.obj&&ag.obj.dni); if(!dni) return null; return (DB.credencialesSage||[]).find(s=>crdDniNorm(s.dni)===dni)||null; }
+function crdSageCar(car){
+  const c=crdNorm(car);
+  if(/habilitante/.test(c)) return 'HAB';
+  if(/supletorio/.test(c)) return /1er/.test(c)?'SUP 1D':'SUP';
+  return /2do/.test(c)?'DOC 2D':'DOC';
+}
+function crdSageFuente(S){ return `<div style="font-size:11.5px;color:#64748b;margin:-6px 0 12px">Fuente: SAGE · ${crdEsc(S.listado)}${S.fecha?' · Fecha de evaluación '+crdEsc(S.fecha):''}</div>`; }
+function crdSagePuntajesHTML(S,color){
+  const fila=(l,v)=>`<div style="display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #eef2f7;font-size:13px"><span style="color:#475569">${crdEsc(l)}</span><strong style="color:#1e293b;text-align:right">${crdEsc(v)}</strong></div>`;
+  const th=['Año','Concepto','Jerarquía','Zona','Servicios'].map((h,i)=>`<th style="padding:8px 10px;background:#f1f5f9;color:#334155;text-align:${i?'right':'left'};border-bottom:2px solid #cbd5e1">${h}</th>`).join('');
+  return crdSageFuente(S)+`<div style="display:grid;grid-template-columns:minmax(260px,1fr) minmax(300px,1.5fr);gap:18px;align-items:start">
+    <div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px 18px">
+      <div style="font-weight:900;color:${color};font-size:15px;margin-bottom:6px">Resumen de puntajes</div>
+      ${S.res.map(r=>fila(r[0],r[1])).join('')}${fila('Fecha de Evaluación',S.fecha||'—')}
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;background:${color};color:#fff;border-radius:10px;padding:12px 16px"><span style="font-weight:800">Total</span><span style="font-size:22px;font-weight:900">${crdEsc(S.total)}</span></div></div>
+    <div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px 18px;overflow-x:auto">
+      <div style="font-weight:900;color:${color};font-size:15px;margin-bottom:10px">Detalle de puntajes</div>
+      <table class="no-pag" style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr>${th}</tr></thead><tbody>
+      ${S.det.map((r,i)=>`<tr style="background:${i%2?'#fafbfc':'#fff'}">${r.map((x,j)=>`<td style="padding:7px 10px;${j?'text-align:right':'font-weight:700'}">${crdEsc(x)}</td>`).join('')}</tr>`).join('')}
+      ${S.dtot.length?`<tr style="background:#f1f5f9;font-weight:900"><td style="padding:8px 10px">Total</td>${S.dtot.map(x=>`<td style="padding:8px 10px;text-align:right">${crdEsc(x)}</td>`).join('')}</tr>`:''}</tbody></table></div></div>`;
+}
+function crdSageAnaliticoHTML(S){
+  crdAnaQ=''; crdAnaK='';
+  const k=x=>{ const c=crdSageCar(x.car); return c.startsWith('SUP')?'SUP':c.startsWith('DOC')?'DOC':'HAB'; };
+  const cnt={DOC:0,HAB:0,SUP:0}; S.an.forEach(x=>cnt[k(x)]++);
+  const td='padding:6px 10px;border-bottom:1px solid #eef2f7;font-size:12.5px;vertical-align:middle';
+  const trs=S.an.map(x=>`<tr class="crd-comp" data-n="${crdEsc(crdNorm(x.c+' '+x.t))}" data-k="${k(x)}">
+    <td style="${td};min-width:260px"><div style="font-weight:800;color:#374151">${crdEsc(x.c)}</div><div style="font-size:11px;color:#94a3b8;margin-top:1px">${crdEsc(x.t)}</div></td>
+    <td style="${td};white-space:nowrap">${crdEsc(x.car)}</td><td style="${td};text-align:center">${crdEsc(x.at)}</td><td style="${td};text-align:center">${crdEsc(x.ot)}</td>
+    <td style="${td};text-align:center;font-weight:800;color:#1a3a5c">${crdEsc(x.p)}</td><td style="${td};white-space:nowrap">${crdEsc(x.r)}</td></tr>`).join('');
+  const th=(l,al)=>`<th style="position:sticky;top:0;z-index:1;background:#1e293b;color:#fff;padding:8px 10px;font-size:11.5px;text-align:${al||'left'};white-space:nowrap">${l}</th>`;
+  const chip=(c,l,n,col)=>`<button type="button" data-chip="${c}" onclick="crdAnaCar('${c}')" style="border:1.5px solid ${col};background:${c===''?col:'#fff'};color:${c===''?'#fff':col};border-radius:16px;padding:4px 13px;font-size:12px;font-weight:800;cursor:pointer;font-family:inherit">${l} (${n})</button>`;
+  return crdSageFuente(S)+`<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+     <input class="form-input" style="flex:1;min-width:220px" placeholder="🔍 Buscar Cargo / Asignatura" oninput="crdAnaFiltro(this.value)">
+     <div id="crd-ana-chips" style="display:flex;gap:6px;flex-wrap:wrap">${chip('','Todas',S.an.length,'#1e293b')}${chip('DOC','Docente',cnt.DOC,'#166534')}${chip('HAB','Habilitante',cnt.HAB,'#1e40af')}${chip('SUP','Supletorio',cnt.SUP,'#854d0e')}</div></div>
+   <div style="margin-bottom:8px;color:#475569;font-size:13px">Listado de competencias: <strong id="crd-ana-n">${S.an.length}</strong></div>
+   <div style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;max-height:min(62vh,560px);overflow:auto"><table class="no-pag" style="width:100%;border-collapse:collapse">
+     <thead><tr>${th('Cargo / Asignatura (título evaluado)')}${th('Carácter')}${th('Antigüedad título','center')}${th('Otros títulos','center')}${th('Puntaje','center')}${th('Resolución')}</tr></thead>
+     <tbody id="crd-ana-lista">${trs}</tbody></table></div>`;
+}
+function crdSageTitulosHTML(S){
+  const td='padding:11px 12px;border-bottom:1px solid #eef2f7;font-size:13.5px;color:#1e293b;vertical-align:middle';
+  const th=(l,al)=>`<th style="position:sticky;top:0;z-index:1;background:#fff;padding:10px 12px;font-size:13px;font-weight:600;color:#334155;text-align:${al||'left'};border-bottom:1.5px solid #1e293b;white-space:nowrap">${l}</th>`;
+  return crdSageFuente(S)+`<div style="font-size:15px;color:#1e293b;margin-bottom:8px">Buscar título</div>
+   <input class="form-input" style="width:100%;margin-bottom:14px" placeholder="Buscar por NOMBRE" oninput="crdTitFiltro(this.value)">
+   <div style="font-size:15px;color:#1e293b;margin-bottom:8px">Listado completo de títulos <span style="font-size:12.5px;color:#64748b">· <span id="crd-tit-n">${S.tit.length}</span></span></div>
+   <div style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;max-height:min(62vh,560px);overflow:auto"><table class="no-pag" style="width:100%;border-collapse:collapse"><thead><tr>${th('ID','center')}${th('Nombre título')}${th('Fecha de egreso','center')}${th('Puntaje (Otros títulos)','center')}</tr></thead>
+   <tbody id="crd-tit-lista">${S.tit.map(t=>`<tr class="crd-tit" data-n="${crdEsc(crdNorm(t.n))}"><td style="${td};text-align:center">${crdEsc(t.i)}</td><td style="${td}">${crdEsc(t.n)}</td><td style="${td};text-align:center">${crdEsc(t.e)}</td><td style="${td};text-align:center">${crdEsc(t.f)}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function crdSageAntecedentesHTML(S){
+  crdAntQ=''; crdAntE='';
+  const td='padding:6px 10px;border-bottom:1px solid #eef2f7;font-size:12.5px;vertical-align:middle';
+  const th=(l,al)=>`<th style="position:sticky;top:0;z-index:1;background:#1e293b;color:#fff;padding:8px 10px;font-size:11.5px;text-align:${al||'left'};white-space:nowrap">${l}</th>`;
+  return crdSageFuente(S)+`<input class="form-input" style="width:100%;margin-bottom:10px" placeholder="🔍 Buscar antecedente" oninput="crdAntFiltro(this.value)">
+   <div style="margin-bottom:8px;color:#475569;font-size:13px">Resultados: <strong id="crd-ant-n">${S.ant.length}</strong></div>
+   <div style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;max-height:min(62vh,560px);overflow:auto"><table class="no-pag" style="width:100%;border-collapse:collapse">
+    <thead><tr>${th('Denominación')}${th('Fecha de otorgado')}${th('Fecha registrado')}${th('Norma')}${th('Puntaje','center')}</tr></thead>
+    <tbody id="crd-ant-lista">${S.ant.map(a=>`<tr class="crd-ant" data-n="${crdEsc(crdNorm(a.n+' '+a.r))}" data-e="V" data-p="0"><td style="${td};min-width:240px;font-weight:700;color:#1e40af">${crdEsc(a.n)}</td><td style="${td};white-space:nowrap">${crdEsc(a.f)}</td><td style="${td};white-space:nowrap">${crdEsc(a.o)}</td><td style="${td};white-space:nowrap">${crdEsc(a.r)}</td><td style="${td};text-align:center;font-weight:800;color:#1a3a5c">${crdEsc(a.p)}</td></tr>`).join('')}</tbody></table></div>`;
+}
 function crdPaginaHTML(ag,c){
-  const o=ag.obj, F=crdFoto(ag), tits=F.tits, rows=F.rows;
+  const o=ag.obj, F=crdFoto(ag), S=crdSageDe(ag);
+  const tits=S?S.tit.map(t=>t.n):F.tits, rows=S?S.an.map(x=>[x.c,crdSageCar(x.car),parseFloat(x.p)||0]):F.rows;
   const f=F.r?fmtDate(F.r.fechaEmision):fmtDate(new Date().toISOString().slice(0,10));
   const mono="font-family:'Courier New',Courier,monospace;color:#111";
   return `<div style="${mono};background:#fff;padding:26px 30px;max-width:820px;margin:0 auto;font-size:12px;line-height:1.35;position:relative" class="crdp"><style>.crdp table th,.crdp table td{padding:2px 6px!important;border:0!important;background:none!important;text-transform:none!important;font-size:12px!important;color:#111!important;letter-spacing:0!important;font-family:inherit!important;height:auto!important}.crdp table th{font-weight:bold!important;padding-bottom:6px!important}.crdp table tr{background:none!important;border:0!important}</style>
