@@ -2161,6 +2161,8 @@ function _entrarConCuenta(tipo, cuenta){
     DB = INST_DATA[cuenta.id];
   }
   _sgeCuentaActual = { tipo, cuenta };
+  sgeMarcarActividad(true);
+  try{ const mi=document.getElementById('sge-msg-inact'); if(mi) mi.remove(); }catch(e){}
   recordarSesion(tipo, cuenta);
   _bootApp();
   if(sgeClaveEsDemo(cuenta)) setTimeout(sgePedirCambioClaveObligatorio, 300);
@@ -2215,6 +2217,7 @@ async function restaurarSesionRecordada(){
   try{
     if(currentUser) return true;
     const s = JSON.parse(localStorage.getItem(SGE_SESION_KEY)||'null');
+    if(s && sgeSesionVencidaPorInactividad()){ olvidarSesion(); sgeAvisoSesionCerrada(); return false; }
     if(!s || !s.firma){ olvidarSesion(); return false; }
     let tipo, cuenta;
     if(s.tipo==='usuario'){
@@ -2406,6 +2409,80 @@ function doLogout(){
   // Refresh login panel so new users/institutions appear
   initUsers();
 }
+// ── Cierre de sesión automático por inactividad (10 minutos) ───────────────
+// La última actividad se guarda en el dispositivo, así todas las pestañas
+// comparten el mismo reloj y al recargar no se reabre una sesión vencida.
+const SGE_INACTIVIDAD_MS = 10*60*1000;      // 10 minutos sin actividad → se cierra
+const SGE_AVISO_INACT_MS = 60*1000;         // se avisa 1 minuto antes
+const SGE_ACTIVIDAD_KEY = 'sge_ultima_actividad_v1';
+let _sgeActLocal = 0;
+function sgeMarcarActividad(forzar){
+  const ahora = Date.now();
+  if(!forzar && ahora - _sgeActLocal < 5000) return;   // como mucho cada 5 s
+  _sgeActLocal = ahora;
+  try{ localStorage.setItem(SGE_ACTIVIDAD_KEY, String(ahora)); }catch(e){}
+  if(document.getElementById('sge-aviso-inact')) sgeOcultarAvisoInactividad();
+}
+function sgeUltimaActividad(){
+  let v = 0; try{ v = parseInt(localStorage.getItem(SGE_ACTIVIDAD_KEY)||'0',10)||0; }catch(e){}
+  return Math.max(v, _sgeActLocal);
+}
+function sgeSesionVencidaPorInactividad(){
+  const u = sgeUltimaActividad();
+  return u>0 && (Date.now()-u) >= SGE_INACTIVIDAD_MS;
+}
+function sgeOcultarAvisoInactividad(){ const a=document.getElementById('sge-aviso-inact'); if(a) a.remove(); }
+function sgeMostrarAvisoInactividad(restanMs){
+  let a = document.getElementById('sge-aviso-inact');
+  const seg = Math.max(0, Math.ceil(restanMs/1000));
+  if(!a){
+    a = document.createElement('div');
+    a.id = 'sge-aviso-inact';
+    a.setAttribute('role','alertdialog');
+    a.style.cssText = 'position:fixed;inset:0;z-index:100001;background:rgba(15,23,42,.6);display:flex;align-items:center;justify-content:center;padding:16px';
+    a.innerHTML = '<div style="background:#fff;border-radius:14px;max-width:380px;width:100%;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.35);text-align:center;font-family:inherit">'
+      + '<div style="font-size:34px;margin-bottom:6px">⏳</div>'
+      + '<div style="font-size:17px;font-weight:800;color:#1a3a5c;margin-bottom:6px">¿Seguís ahí?</div>'
+      + '<div style="font-size:13px;color:#475569;line-height:1.45;margin-bottom:16px">Por seguridad, la sesión se cierra sola después de 10 minutos sin actividad. Se va a cerrar en <b id="sge-inact-seg"></b> segundos.</div>'
+      + '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">'
+      + '<button class="btn btn-primary" onclick="sgeMarcarActividad(true)">Seguir conectado</button>'
+      + '<button class="btn btn-ghost" onclick="sgeOcultarAvisoInactividad();doLogout()">Cerrar sesión</button></div></div>';
+    document.body.appendChild(a);
+  }
+  const s = document.getElementById('sge-inact-seg'); if(s) s.textContent = seg;
+}
+function sgeRevisarInactividad(){
+  if(!currentUser){ sgeOcultarAvisoInactividad(); return; }
+  const restan = SGE_INACTIVIDAD_MS - (Date.now() - sgeUltimaActividad());
+  if(restan <= 0){
+    sgeOcultarAvisoInactividad();
+    try{ const cc=document.getElementById('sge-cambio-clave'); if(cc) cc.remove(); }catch(e){}
+    doLogout();
+    sgeAvisoSesionCerrada();
+  } else if(restan <= SGE_AVISO_INACT_MS){
+    sgeMostrarAvisoInactividad(restan);
+  } else sgeOcultarAvisoInactividad();
+}
+function sgeAvisoSesionCerrada(){
+  try{ showToast('🔒 La sesión se cerró por inactividad (10 minutos)','#1a3a5c'); }catch(e){}
+  try{
+    const ls = document.querySelector('#login-screen form, #login-screen .login-right, #login-screen');
+    let m = document.getElementById('sge-msg-inact');
+    if(!m && ls){
+      m = document.createElement('div'); m.id='sge-msg-inact';
+      m.style.cssText='background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;border-radius:8px;padding:9px 12px;font-size:13px;margin:0 0 12px';
+      m.textContent='🔒 Tu sesión se cerró por inactividad. Volvé a ingresar.';
+      const u = document.getElementById('inp-user');
+      const ancla = u ? (u.closest('.form-group')||u.parentElement) : null;
+      if(ancla && ancla.parentElement) ancla.parentElement.insertBefore(m, ancla); else ls.prepend(m);
+    }
+  }catch(e){}
+}
+['mousemove','mousedown','keydown','scroll','wheel','touchstart','pointerdown'].forEach(ev=>
+  window.addEventListener(ev, ()=>{ if(currentUser && !document.getElementById('sge-aviso-inact')) sgeMarcarActividad(); }, {passive:true, capture:true}));
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') sgeRevisarInactividad(); });
+window.addEventListener('storage', e=>{ if(e.key===SGE_ACTIVIDAD_KEY) { _sgeActLocal = Math.max(_sgeActLocal, parseInt(e.newValue||'0',10)||0); if(currentUser) sgeRevisarInactividad(); } });
+setInterval(sgeRevisarInactividad, 1000);
 function renderTopbar(){
   document.getElementById('topbar-avatar').textContent=currentUser.nombre[0];
   document.getElementById('topbar-avatar').style.background=ROL_COLOR[currentUser.rol]||'#1a3a5c';
