@@ -13059,14 +13059,14 @@ function renderAntecedentesEstructuradosHTML(personaId, filterField, puedeValida
 
   return `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">
-      <div style="font-weight:800;color:#1a3a5c;font-size:13.5px">📘 Mis títulos ${puedeValidar?'(cargados por el/la agente)':''}</div>
-      ${puedeValidar?'':`<button class="btn btn-ghost btn-sm" onclick="abrirFormAntecedenteAgente(${personaId},'${filterField}','Titulo')" style="border:1px solid #1d4ed8;color:#1d4ed8">➕ Agregar título</button>`}
+      <div style="font-weight:800;color:#1a3a5c;font-size:13.5px">📘 ${puedeValidar?'Títulos del agente':'Mis títulos'}</div>
+      <button class="btn btn-ghost btn-sm" onclick="abrirFormAntecedenteAgente(${personaId},'${filterField}','Titulo')" style="border:1px solid #1d4ed8;color:#1d4ed8">➕ Agregar título</button>
     </div>
     ${titulos.length?titulos.map(filaTitulo).join(''):`<div style="color:#94a3b8;font-size:12.5px;padding:14px;text-align:center;background:#f8fafc;border-radius:8px;margin-bottom:18px">Sin títulos cargados por el/la agente.</div>`}
 
     <div style="display:flex;justify-content:space-between;align-items:center;margin:22px 0 10px;flex-wrap:wrap;gap:8px">
-      <div style="font-weight:800;color:#1a3a5c;font-size:13.5px">🎓 Capacitaciones ${puedeValidar?'(cargadas por el/la agente)':''}</div>
-      ${puedeValidar?'':`<button class="btn btn-ghost btn-sm" onclick="abrirFormAntecedenteAgente(${personaId},'${filterField}','Capacitacion')" style="border:1px solid #1d4ed8;color:#1d4ed8">➕ Agregar capacitación</button>`}
+      <div style="font-weight:800;color:#1a3a5c;font-size:13.5px">🎓 Capacitaciones y cursos</div>
+      <button class="btn btn-ghost btn-sm" onclick="abrirFormAntecedenteAgente(${personaId},'${filterField}','Capacitacion')" style="border:1px solid #1d4ed8;color:#1d4ed8">➕ Agregar capacitación o curso</button>
     </div>
     ${capacitaciones.length?capacitaciones.map(filaCap).join(''):`<div style="color:#94a3b8;font-size:12.5px;padding:14px;text-align:center;background:#f8fafc;border-radius:8px">${nCapValidadas?'No hay capacitaciones pendientes de validación.':'Sin capacitaciones cargadas por el/la agente.'}</div>`}
     ${nCapValidadas?`<div style="font-size:12px;color:#166534;margin-top:8px">✅ ${nCapValidadas} capacitación${nCapValidadas>1?'es validadas pasaron':' validada pasó'} a la tabla <strong>Capacitaciones del agente</strong>.</div>`:''}`;
@@ -13161,12 +13161,18 @@ function guardarAntecedenteAgente(personaId, filterField, tipo, editId){
     const nuevo={ id:uid(), tipo, ...datos, estado:'Pendiente', fechaCarga:new Date().toISOString().split('T')[0], validadoPor:null, fechaValidacion:null, comentarioValidacion:'', historial:[] };
     nuevo.cargadoPorRol=currentUser?currentUser.rol:''; nuevo.cargadoPor=nombreActor();
     nuevo[filterField]=personaId;
-    registrarHistorial(nuevo,'CARGADO', `${esTitulo?'Título':'Capacitación'} cargado/a por el/la agente.`);
+    const _quien=!currentUser?'el/la agente':currentUser.rol==='admin'?'el Administrador':(['docente','preceptor'].includes(currentUser.rol)||currentUser[filterField]===personaId)?'el/la agente':'la escuela';
+    registrarHistorial(nuevo,'CARGADO', `${esTitulo?'Título':'Capacitación'} cargado/a por ${_quien}.`);
+    if(currentUser&&currentUser.rol==='admin'){ Object.assign(nuevo,{estado:'Validado',validadoPor:nombreActor(),fechaValidacion:new Date().toISOString().split('T')[0]}); registrarHistorial(nuevo,'VALIDADO','Cargado y validado por el Administrador.'); }
     DB.antecedentesAgente.push(nuevo);
   }
 
   cerrarFormAntecedenteAgente();
-  _refrescarBoxAntecedentes(personaId, filterField, false);
+  guardarEstado();
+  const _pv=puedeValidarLegajo()&&!(currentUser&&currentUser[filterField]===personaId);
+  _refrescarBoxAntecedentes(personaId, filterField, _pv);
+  showToast(currentUser&&currentUser.rol==='admin'?'✅ Cargado y validado':'✅ Cargado — queda pendiente de validación');
+  if(window._crdRevVolver){ const v=window._crdRevVolver; window._crdRevVolver=null; crdRevisarModal(v.campo,v.id); }
 }
 function eliminarAntecedenteAgente(id){
   const rec=(DB.antecedentesAgente||[]).find(r=>r.id===id);
@@ -18166,6 +18172,7 @@ function crdRevisarHTML(ag){
       <td style="${td};text-align:center">${pt}</td><td style="${td}">${acc}</td></tr>`; }).join('');
   const th=l=>`<th style="position:sticky;top:0;background:#1e293b;color:#fff;padding:8px 9px;font-size:11.5px;text-align:left;white-space:nowrap">${l}</th>`;
   return `<div style="font-size:12.5px;color:#475569;margin-bottom:10px">Todo lo que cargaron <strong>el agente</strong> y <strong>la escuela</strong>. El puntaje se guarda al salir del campo (vacío = automático). Los cambios valen en todas las instituciones del agente.</div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-bottom:8px"><button class="btn btn-ghost btn-sm" style="border:1px solid #1d4ed8;color:#1d4ed8" onclick="window._crdRevVolver={campo:'${ag.campo}',id:${ag.id}};abrirFormAntecedenteAgente(${ag.id},'${ag.campo}','Titulo')">➕ Agregar título</button><button class="btn btn-ghost btn-sm" style="border:1px solid #1d4ed8;color:#1d4ed8" onclick="window._crdRevVolver={campo:'${ag.campo}',id:${ag.id}};abrirFormAntecedenteAgente(${ag.id},'${ag.campo}','Capacitacion')">➕ Agregar capacitación o curso</button></div>
    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${chip('P','Pendientes','#854d0e')}${chip('V','Validados','#166534')}${chip('R','Rechazados','#991b1b')}${chip('L','Del legajo','#334155')}${chip('T','Todos','#1e293b')}</div>
    <div style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;max-height:min(60vh,540px);overflow:auto"><table class="no-pag" style="width:100%;border-collapse:collapse"><thead><tr>${th('Tipo')}${th('Nombre')}${th('Estado')}${th('Puntaje')}${th('Acciones')}</tr></thead>
    <tbody>${filas||'<tr><td colspan="5" style="padding:18px;text-align:center;color:#94a3b8">No hay ítems en esta vista</td></tr>'}</tbody></table></div>
