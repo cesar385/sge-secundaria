@@ -13159,6 +13159,7 @@ function guardarAntecedenteAgente(personaId, filterField, tipo, editId){
     }
   } else {
     const nuevo={ id:uid(), tipo, ...datos, estado:'Pendiente', fechaCarga:new Date().toISOString().split('T')[0], validadoPor:null, fechaValidacion:null, comentarioValidacion:'', historial:[] };
+    nuevo.cargadoPorRol=currentUser?currentUser.rol:''; nuevo.cargadoPor=nombreActor();
     nuevo[filterField]=personaId;
     registrarHistorial(nuevo,'CARGADO', `${esTitulo?'Título':'Capacitación'} cargado/a por el/la agente.`);
     DB.antecedentesAgente.push(nuevo);
@@ -18084,13 +18085,108 @@ function renderCredencialesGlobal(){
       <td style="padding:9px 12px;font-size:12px;color:#475569">${x.insts.map(crdEsc).join('<br>')}</td>
       <td style="padding:9px 12px">${st}${x.pend?`<div style="font-size:11px;color:#92400e;margin-top:3px">${x.pend} título(s)/antecedente(s) a validar</div>`:''}</td>
       <td style="padding:9px 12px">${crdEsc(x.v?x.v.nro:'—')}${x.v&&x.v.vigencia?`<div style="font-size:11px;color:#64748b">hasta ${fmtDate(x.v.vigencia)}</div>`:''}</td>
-      <td style="padding:9px 12px;white-space:nowrap;display:flex;gap:5px;flex-wrap:wrap">${x.pend?b('✅ Validar',x,'crdIrValidar','btn-primary'):''}${b('📚 Analítico',x,'crdAnaModal')}${b('🎓 Títulos',x,'crdTitModal')}${b('📎 Antecedentes',x,'crdAntModal')}${b('📊 Puntajes',x,'crdVerPuntajes')}${b(x.v?'🔁 Actualizar':'🪪 Emitir',x,'crdEmitirModal',x.v?'btn-ghost':'btn-primary')}</td></tr>`;
+      <td style="padding:9px 12px;white-space:nowrap;display:flex;gap:5px;flex-wrap:wrap">${b(x.pend?'✅ Revisar ('+x.pend+')':'🔎 Revisar',x,'crdRevisarModal',x.pend?'btn-primary':'btn-ghost')}${b('📚 Analítico',x,'crdAnaModal')}${b('🎓 Títulos',x,'crdTitModal')}${b('📎 Antecedentes',x,'crdAntModal')}${b('📊 Puntajes',x,'crdVerPuntajes')}${b(x.v?'🔁 Actualizar':'🪪 Emitir',x,'crdEmitirModal',x.v?'btn-ghost':'btn-primary')}</td></tr>`;
   }).join('');
   return `${sectionHeader('Credenciales')}
    <div class="alert-info" style="margin-bottom:14px">🪪 Cada agente tiene <strong>una sola credencial</strong>, igual en todas las instituciones donde trabaja (se identifica por DNI). Desde acá el Administrador valida títulos y antecedentes y emite las credenciales.</div>
    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">${kpi('Solicitudes pendientes',cnt('sol'),'#d97706','sol')}${kpi('Títulos / antecedentes a validar',cnt('val'),'#b45309','val')}${kpi('Credenciales emitidas',cnt('em'),'#166534','em')}${kpi('Sin credencial',cnt('sin'),'#64748b','sin')}${kpi('Todos los agentes',L.length,'#1a3a5c','todos')}</div>
    <input class="form-input" style="max-width:300px;margin-bottom:12px" placeholder="Buscar por nombre o DNI" value="${crdEsc(crdGlobF.q)}" oninput="crdGlobF.q=this.value;clearTimeout(window._crdGq);window._crdGq=setTimeout(()=>{navigate('credenciales-todas');const i=document.querySelector('input[placeholder=\\'Buscar por nombre o DNI\\']');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length);}},300)">
    <div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr>${['Agente','DNI','Instituciones','Estado','N° / Vigencia','Acciones'].map(h=>`<th style="padding:9px 12px;background:#f1f5f9;color:#334155;text-align:left;border-bottom:2px solid #cbd5e1">${h}</th>`).join('')}</tr></thead><tbody>${filas||'<tr><td colspan="6" style="padding:20px;text-align:center;color:#94a3b8">Sin agentes para mostrar</td></tr>'}</tbody></table></div>`;
+}
+// ── Administrador: revisar lo que cargan el agente y la escuela ────────────
+// Títulos y capacitaciones del agente: validar, rechazar (con motivo), editar
+// y asignar puntaje. También lo registrado en el legajo por la escuela.
+function crdEsAdmin(){ return !!currentUser&&currentUser.rol==='admin'; }
+function crdOrigen(r){
+  const rol=r.cargadoPorRol||'';
+  if(rol) return ['docente','preceptor'].includes(rol)?'Agente':(rol==='admin'?'Administrador':'Escuela');
+  const h=(r.historial||[])[0]; const t=h?String(h.comentario||""):"";
+  return /agente/i.test(t)?'Agente':'—';
+}
+function crdRevItems(ag){
+  const it=[];
+  parseTitulosDoc(ag.obj).forEach(t=>it.push({src:'legajo',tipo:'Título',n:t.nombre,det:t.fecha||'',e:'Registrado',key:crdTituloKey(t),pt:crdPuntajeTitulo(ag,t),origen:'Legajo (escuela)'}));
+  crdCapList(ag).filter(c=>c.key[0]==='p').forEach(c=>it.push({src:'legajo',tipo:'Capacitación',n:c.n,det:[c.fi,c.ff].filter(Boolean).join(' → ')+(c.h?` · ${c.h} h cát.`:''),res:c.r,e:'Registrado',key:c.key,pt:crdPuntajeItem(ag,c),origen:'Legajo (escuela)'}));
+  (DB.antecedentesAgente||[]).filter(r=>r[ag.campo]===ag.id&&(r.tipo==='Titulo'||r.tipo==='Capacitacion')).forEach(r=>{
+    const esT=r.tipo==='Titulo';
+    const key=esT?crdTituloKey({nombre:r.nombre||''}):'r'+r.id;
+    const pt=esT?crdPuntajeTitulo(ag,{nombre:r.nombre||''}):crdPuntajeItem(ag,{key,h:r.hCat,e:r.estado});
+    it.push({src:'rec',id:r.id,tipo:esT?'Título':'Capacitación',n:r.nombre||'',det:esT?[r.institucion,r.anio].filter(Boolean).join(' · '):[r.fechaInicio,r.fechaFin].filter(Boolean).join(' → ')+(r.hCat?` · ${r.hCat} h cát.`:''),
+      res:r.resolucion||'',e:r.estado||'Pendiente',key,pt:r.estado==='Rechazado'?0:pt,origen:crdOrigen(r),motivo:r.comentarioValidacion||'',por:r.validadoPor||'',fv:r.fechaValidacion||''});
+  });
+  return it;
+}
+let crdRevF='P';
+function crdRevisarHTML(ag){
+  const it=crdRevItems(ag), esc=crdEsc;
+  const n=k=>it.filter(x=>k==='T'||x.e===({P:'Pendiente',V:'Validado',R:'Rechazado',L:'Registrado'}[k])).length;
+  const vis=it.filter(x=>crdRevF==='T'||x.e===({P:'Pendiente',V:'Validado',R:'Rechazado',L:'Registrado'}[crdRevF]));
+  const eb={Validado:['#166534','#dcfce7'],Pendiente:['#854d0e','#fef9c3'],Rechazado:['#991b1b','#fee2e2'],Registrado:['#334155','#e2e8f0']};
+  const chip=(k,l,c)=>`<button type="button" onclick="crdRevF='${k}';crdRevisarModal('${ag.campo}',${ag.id})" style="border:1.5px solid ${c};background:${crdRevF===k?c:'#fff'};color:${crdRevF===k?'#fff':c};border-radius:16px;padding:4px 13px;font-size:12px;font-weight:800;cursor:pointer;font-family:inherit">${l} (${n(k)})</button>`;
+  const td='padding:7px 9px;border-bottom:1px solid #eef2f7;font-size:12.5px;vertical-align:top';
+  const filas=vis.map(x=>{ const c=eb[x.e]||eb.Registrado;
+    const acc=x.src==='rec'?`<div style="display:flex;gap:4px;flex-wrap:wrap">${x.e!=='Validado'?`<button class="btn btn-primary btn-sm" onclick="crdRevValidar(${x.id},'${ag.campo}',${ag.id})">✅ Validar</button>`:''}${x.e!=='Rechazado'?`<button class="btn btn-ghost btn-sm" style="color:#991b1b" onclick="crdRevRechazarModal(${x.id},'${ag.campo}',${ag.id})">❌ Rechazar</button>`:''}<button class="btn btn-ghost btn-sm" onclick="crdRevEditarModal(${x.id},'${ag.campo}',${ag.id})">✏️ Editar</button></div>`
+      :'<span style="font-size:11px;color:#94a3b8">Se edita en el legajo</span>';
+    const pt=x.e==='Rechazado'?'<span style="color:#94a3b8">—</span>'
+      :`<input type="number" step="0.05" min="0" value="${(+x.pt).toFixed(2)}" title="Vacío = puntaje automático" onchange="crdCapPuntaje('${ag.campo}',${ag.id},'${esc(x.key)}',this.value,this);crdRevisarModal('${ag.campo}',${ag.id})" style="width:74px;text-align:center;font-weight:800;color:#1a3a5c;border:1.5px solid ${crdPuntajeOverride(ag,x.key)?'#2563eb':'#cbd5e1'};border-radius:6px;padding:4px">`;
+    return `<tr><td style="${td};white-space:nowrap">${x.tipo}</td><td style="${td};min-width:220px"><div style="font-weight:700;color:#1e293b">${esc(x.n)}</div><div style="font-size:11px;color:#64748b">${esc(x.det)}${x.res?' · Res. '+esc(x.res):''}</div>${x.motivo?`<div style="font-size:11px;color:#991b1b;margin-top:2px">Motivo: ${esc(x.motivo)}</div>`:''}</td>
+      <td style="${td};white-space:nowrap">${esc(x.origen)}</td><td style="${td}"><span style="font-size:11px;font-weight:800;background:${c[1]};color:${c[0]};padding:2px 8px;border-radius:10px">${x.e}</span>${x.por?`<div style="font-size:10.5px;color:#94a3b8;margin-top:3px">${esc(x.por)}${x.fv?' · '+fmtDate(x.fv):''}</div>`:''}</td>
+      <td style="${td};text-align:center">${pt}</td><td style="${td}">${acc}</td></tr>`; }).join('');
+  const th=l=>`<th style="position:sticky;top:0;background:#1e293b;color:#fff;padding:8px 9px;font-size:11.5px;text-align:left;white-space:nowrap">${l}</th>`;
+  return `<div style="font-size:12.5px;color:#475569;margin-bottom:10px">Todo lo que cargaron <strong>el agente</strong> y <strong>la escuela</strong>. El puntaje se guarda al salir del campo (vacío = automático). Los cambios valen en todas las instituciones del agente.</div>
+   <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${chip('P','Pendientes','#854d0e')}${chip('V','Validados','#166534')}${chip('R','Rechazados','#991b1b')}${chip('L','Del legajo','#334155')}${chip('T','Todos','#1e293b')}</div>
+   <div style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;max-height:min(60vh,540px);overflow:auto"><table class="no-pag" style="width:100%;border-collapse:collapse"><thead><tr>${th('Tipo')}${th('Nombre')}${th('Cargado por')}${th('Estado')}${th('Puntaje')}${th('Acciones')}</tr></thead>
+   <tbody>${filas||'<tr><td colspan="6" style="padding:18px;text-align:center;color:#94a3b8">No hay ítems en esta vista</td></tr>'}</tbody></table></div>
+   <div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="btn btn-ghost" onclick="closeModal()">Cerrar</button></div>`;
+}
+function crdRevisarModal(campo,id){
+  if(!crdEsAdmin()){ showToast('Sólo el Administrador revisa títulos y antecedentes desde acá','#991b1b'); return; }
+  const ag=crdAgenteDe(campo,id); if(!ag) return;
+  if(!crdRevItems(ag).some(x=>x.e==='Pendiente')&&crdRevF==='P') crdRevF='T';
+  showModal('Revisar títulos y antecedentes — '+crdNombre(ag.obj),crdRevisarHTML(ag));
+}
+function crdRevRec(rid){ return (DB.antecedentesAgente||[]).find(r=>r.id===rid)||null; }
+function crdRevValidar(rid,campo,id){
+  if(!crdEsAdmin()) return; const r=crdRevRec(rid); if(!r) return;
+  Object.assign(r,{estado:'Validado',validadoPor:nombreActor(),fechaValidacion:new Date().toISOString().slice(0,10),comentarioValidacion:''});
+  registrarHistorial(r,'VALIDADO',`Validado por ${nombreActor()} (Administrador).`);
+  guardarEstado(); showToast('✅ Validado'); crdRevisarModal(campo,id);
+}
+function crdRevRechazarModal(rid,campo,id){
+  if(!crdEsAdmin()) return; const r=crdRevRec(rid); if(!r) return;
+  showModal('Rechazar '+(r.tipo==='Titulo'?'título':'capacitación'),`<div style="font-size:13px;margin-bottom:8px"><strong>${crdEsc(r.nombre||'')}</strong></div>
+    ${formGroup('Motivo del rechazo (lo ve el agente)',`<textarea id="crd-rev-mot" class="form-input" rows="3" maxlength="500"></textarea>`)}
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button class="btn btn-ghost" onclick="crdRevisarModal('${campo}',${id})">Volver</button><button class="btn btn-primary" style="background:#991b1b;border-color:#991b1b" onclick="crdRevRechazar(${rid},'${campo}',${id})">Rechazar</button></div>`);
+}
+function crdRevRechazar(rid,campo,id){
+  if(!crdEsAdmin()) return; const r=crdRevRec(rid); if(!r) return;
+  const m=(document.getElementById('crd-rev-mot')?.value||'').trim();
+  if(!m){ showToast('Escribí el motivo del rechazo','#991b1b'); return; }
+  Object.assign(r,{estado:'Rechazado',validadoPor:nombreActor(),fechaValidacion:new Date().toISOString().slice(0,10),comentarioValidacion:m});
+  registrarHistorial(r,'RECHAZADO',`Rechazado por ${nombreActor()} (Administrador). Motivo: ${m}`);
+  guardarEstado(); showToast('❌ Rechazado','#991b1b'); crdRevisarModal(campo,id);
+}
+function crdRevEditarModal(rid,campo,id){
+  if(!crdEsAdmin()) return; const r=crdRevRec(rid); if(!r) return;
+  const esT=r.tipo==='Titulo', v=k=>crdEsc(r[k]==null?'':r[k]);
+  const inp=(l,k,t='text')=>formGroup(l,`<input id="crd-re-${k}" type="${t}" class="form-input" value="${v(k)}">`);
+  const campos=esT?inp('Nombre del título','nombre')+`<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${inp('Institución otorgante','institucion')}${inp('Año de egreso','anio','number')}</div>`
+    :inp('Nombre de la capacitación','nombre')+inp('Temática','tematica')+`<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${inp('Fecha inicio','fechaInicio','date')}${inp('Fecha fin','fechaFin','date')}${inp('Horas cátedra','hCat','number')}${inp('N° de Resolución','resolucion')}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${formGroup('Cursado',`<select id="crd-re-cursado" class="form-input">${['PRESENCIAL','NO PRESENCIAL/VIRTUAL','SEMIPRESENCIAL'].map(o=>`<option${r.cursado===o?' selected':''}>${o}</option>`).join('')}</select>`)}${formGroup('Carácter',`<select id="crd-re-caracter" class="form-input">${(typeof CARACTERES_CAP!=='undefined'?CARACTERES_CAP:[r.caracter||'']).map(o=>`<option${r.caracter===o?' selected':''}>${crdEsc(o)}</option>`).join('')}</select>`)}</div>`;
+  showModal('Editar '+(esT?'título':'capacitación'),campos+`<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button class="btn btn-ghost" onclick="crdRevisarModal('${campo}',${id})">Volver</button><button class="btn btn-primary" onclick="crdRevEditar(${rid},'${campo}',${id})">Guardar</button></div>`);
+}
+function crdRevEditar(rid,campo,id){
+  if(!crdEsAdmin()) return; const r=crdRevRec(rid); if(!r) return;
+  const g=k=>{ const el=document.getElementById('crd-re-'+k); return el?String(el.value).trim():undefined; };
+  const nombre=g('nombre'); if(!nombre){ showToast('El nombre es obligatorio','#991b1b'); return; }
+  const antes=r.nombre;
+  ['nombre','institucion','anio','tematica','fechaInicio','fechaFin','resolucion','cursado','caracter'].forEach(k=>{ const x=g(k); if(x!==undefined) r[k]=x; });
+  const h=g('hCat'); if(h!==undefined) r.hCat=parseInt(h)||0;
+  // si cambia el nombre de un título, el puntaje asignado sigue al título
+  if(r.tipo==='Titulo'&&antes!==nombre){ const ko=crdTituloKey({nombre:antes||''}), kn=crdTituloKey({nombre});
+    (DB.puntajesCap||[]).forEach(x=>{ if(x.campo===campo&&x.personaId===id&&x.clave===ko) x.clave=kn; }); }
+  registrarHistorial(r,'MODIFICADO',`Editado por ${nombreActor()} (Administrador).`);
+  guardarEstado(); showToast('✅ Cambios guardados'); crdRevisarModal(campo,id);
 }
 // ── Administrador: emisión ──
 function renderCredencialesAdmin(){
@@ -18107,7 +18203,7 @@ function renderCredencialesAdmin(){
     const st=u?crdEstadoBadge(crdEstadoEf(u,a)):'<span style="color:#94a3b8;font-size:12px">Sin credencial</span>';
     const b=(l,fn,cls='btn-ghost')=>`<button class="btn ${cls} btn-sm" onclick="${fn}">${l}</button>`;
     return `<tr style="border-bottom:1px solid #f1f5f9"><td style="padding:9px 12px;font-weight:700">${crdEsc(crdNombre(a.obj))}</td><td style="padding:9px 12px">${crdEsc(a.obj.dni||'—')}</td><td style="padding:9px 12px">${crdRolLabel(a)}</td><td style="padding:9px 12px">${st}${p?`<div style="font-size:11px;color:#92400e;margin-top:3px">${crdEsc(p.motivo)} · ${fmtDate(p.fechaSolicitud)}${crdPendientesAnt(a)?' · '+crdPendientesAnt(a)+' antecedente(s) a evaluar':''}</div>`:''}</td><td style="padding:9px 12px">${crdEsc(v?v.nro:'—')}${v&&v.vigencia?`<div style="font-size:11px;color:#64748b">hasta ${fmtDate(v.vigencia)}</div>`:''}</td>
-      <td style="padding:9px 12px;white-space:nowrap;display:flex;gap:5px;flex-wrap:wrap">${b('📊 Puntajes',`crdVerPuntajes('${a.campo}',${a.id})`)}${b('📚 Analítico',`crdAnaModal('${a.campo}',${a.id})`)}${b('🎓 Títulos',`crdTitModal('${a.campo}',${a.id})`)}${b('📎 Antecedentes',`crdAntModal('${a.campo}',${a.id})`)}${b(v?'🔁 Actualizar':'🪪 Emitir',`crdEmitirModal('${a.campo}',${a.id})`,'btn-primary')}${p?b('✖ Rechazar',`crdRechazarModal(${p.id})`):''}${v?b('🖨️',`crdImprimir('${a.campo}',${a.id},${v.id})`)+b('🚫 Anular',`crdAnularModal(${v.id})`):''}</td></tr>`;
+      <td style="padding:9px 12px;white-space:nowrap;display:flex;gap:5px;flex-wrap:wrap">${b('📊 Puntajes',`crdVerPuntajes('${a.campo}',${a.id})`)}${b('📚 Analítico',`crdAnaModal('${a.campo}',${a.id})`)}${b('🎓 Títulos',`crdTitModal('${a.campo}',${a.id})`)}${b('📎 Antecedentes',`crdAntModal('${a.campo}',${a.id})`)}${crdEsAdmin()?b('🔎 Revisar',`crdRevisarModal('${a.campo}',${a.id})`):''}${b(v?'🔁 Actualizar':'🪪 Emitir',`crdEmitirModal('${a.campo}',${a.id})`,'btn-primary')}${p?b('✖ Rechazar',`crdRechazarModal(${p.id})`):''}${v?b('🖨️',`crdImprimir('${a.campo}',${a.id},${v.id})`)+b('🚫 Anular',`crdAnularModal(${v.id})`):''}</td></tr>`;
   }).join('');
   return `${sectionHeader('Credenciales')}
    <div class="alert-info" style="margin-bottom:14px">🪪 Sólo el <strong>Administrador</strong> y la <strong>Institución</strong> emiten las credenciales de docentes, preceptores, secretarios y directores.</div>
