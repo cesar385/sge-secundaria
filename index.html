@@ -17646,7 +17646,7 @@ function crdCompFormHTML(ag){
 function crdAnaModal(campo,id){
   if(!puedeEmitirCredencial()) return;
   const ag=crdAgenteDe(campo,id); if(!ag) return;
-  showModal('Analítico — '+crdNombre(ag.obj),`<div style="background:#f8fafc;padding:10px;border-radius:10px">${crdAvisoPeriodo(ag)}${crdAnaliticoHTML(ag,true)}</div>`);
+  showModal('Analítico — '+crdNombre(ag.obj),`<div style="background:#f8fafc;padding:10px;border-radius:10px">${crdAvisoPeriodo(ag)}${crdSageDe(ag)?crdSageAnaliticoHTML(crdSageDe(ag)):crdAnaliticoHTML(ag,true)}</div>`);
 }
 function crdCompAgregar(campo,id){
   if(!puedeEmitirCredencial()){ showToast('Sólo el Administrador o la Institución puede agregar competencias','#991b1b'); return; }
@@ -17695,7 +17695,7 @@ function crdAntecedentesHTML(ag,adm){
 function crdAntModal(campo,id){
   if(!puedeEmitirCredencial()) return;
   const ag=crdAgenteDe(campo,id); if(!ag) return;
-  showModal('Antecedentes — '+crdNombre(ag.obj),`<div style="background:#f8fafc;padding:10px;border-radius:10px">${crdAvisoPeriodo(ag)}${crdAntecedentesHTML(ag,true)}</div>`);
+  showModal('Antecedentes — '+crdNombre(ag.obj),`<div style="background:#f8fafc;padding:10px;border-radius:10px">${crdAvisoPeriodo(ag)}${crdSageDe(ag)?crdSageAntecedentesHTML(crdSageDe(ag)):crdAntecedentesHTML(ag,true)}</div>`);
 }
 function crdCapPuntaje(campo,id,key,val,el){
   if(!puedeEmitirCredencial()){ showToast('Sólo el Administrador o la Institución puede asignar puntajes','#991b1b'); return; }
@@ -17782,7 +17782,7 @@ function crdTitFiltro(q){
 function crdTitModal(campo,id){
   if(!puedeEmitirCredencial()) return;
   const ag=crdAgenteDe(campo,id); if(!ag) return;
-  showModal('Títulos — '+crdNombre(ag.obj),`<div style="background:#f8fafc;padding:10px;border-radius:10px">${crdAvisoPeriodo(ag)}${crdTitulosHTML(ag,true)}</div>`);
+  showModal('Títulos — '+crdNombre(ag.obj),`<div style="background:#f8fafc;padding:10px;border-radius:10px">${crdAvisoPeriodo(ag)}${crdSageDe(ag)?crdSageTitulosHTML(crdSageDe(ag)):crdTitulosHTML(ag,true)}</div>`);
 }
 function crdSolicitudHTML(ag,rc){
   const rec=crdRec(ag), pen=crdPendiente(ag), nPend=crdPendientesAnt(ag);
@@ -17855,7 +17855,7 @@ function crdCargosHTML(ag,total){
 // (títulos, capacitaciones, puntajes asignados) se computan en la próxima emisión.
 function crdCerrada(ag){ const r=crdRec(ag); return r&&r.emitida&&['Emitida','Actualizada'].includes(r.estado)&&r.puntaje!=null?r:null; }
 function crdFoto(ag,vivo){
-  const r=vivo?null:crdCerrada(ag), live=crdPuntajes(ag).total;
+  const S=crdSageDe(ag), r=vivo?null:crdCerrada(ag), live=S?(parseFloat(S.total)||0):crdPuntajes(ag).total;
   const total=r?+r.puntaje:live;
   return {r,total,live,
     tits:(r&&r.snapTits2)||crdTitulos(ag).map(t=>t.nombre),   // sólo los títulos de la sección Títulos (no capacitaciones)
@@ -17865,7 +17865,7 @@ function crdFoto(ag,vivo){
 function crdAvisoPeriodo(ag){
   const rec=crdRec(ag), r=crdCerrada(ag);
   const caja=(bg,bd,c,t)=>`<div style="background:${bg};border:1px solid ${bd};border-radius:10px;padding:10px 14px;margin-bottom:14px;color:${c};font-size:12.5px;line-height:1.45">${t}</div>`;
-  if(r){ const live=crdPuntajes(ag).total, dif=Math.abs(live-r.puntaje)>0.004;
+  if(r){ const live=crdFoto(ag,true).live, dif=Math.abs(live-r.puntaje)>0.004;
     return caja('#f1f5f9','#cbd5e1','#334155',`🔒 Credencial ${r.estado==='Actualizada'?'actualizada':'emitida'} el <strong>${fmtDate(r.fechaEmision)}</strong> con <strong>${(+r.puntaje).toFixed(2)}</strong> puntos. ${dif?`Puntaje actual a computar: <strong>${live.toFixed(2)}</strong>. `:''}Los cambios posteriores (títulos, capacitaciones, puntajes) se computan en la próxima emisión.`); }
   if(rec&&rec.estado==='Solicitada') return caja('#ecfdf5','#a7f3d0','#065f46',`🟢 Período de ${crdEstadoEf(rec,ag)==='En revisión'?'revisión':'emisión'}: los puntajes se actualizan automáticamente en la credencial hasta que sea emitida.`);
   return '';
@@ -18084,7 +18084,7 @@ function renderCredencialesGlobal(){
       <td style="padding:9px 12px;font-size:12px;color:#475569">${x.insts.map(crdEsc).join('<br>')}</td>
       <td style="padding:9px 12px">${st}${x.pend?`<div style="font-size:11px;color:#92400e;margin-top:3px">${x.pend} título(s)/antecedente(s) a validar</div>`:''}</td>
       <td style="padding:9px 12px">${crdEsc(x.v?x.v.nro:'—')}${x.v&&x.v.vigencia?`<div style="font-size:11px;color:#64748b">hasta ${fmtDate(x.v.vigencia)}</div>`:''}</td>
-      <td style="padding:9px 12px;white-space:nowrap;display:flex;gap:5px;flex-wrap:wrap">${x.pend?b('✅ Validar',x,'crdIrValidar','btn-primary'):''}${b('🎓 Títulos',x,'crdTitModal')}${b('📎 Antecedentes',x,'crdAntModal')}${b('📊 Puntajes',x,'crdVerPuntajes')}${b(x.v?'🔁 Actualizar':'🪪 Emitir',x,'crdEmitirModal',x.v?'btn-ghost':'btn-primary')}</td></tr>`;
+      <td style="padding:9px 12px;white-space:nowrap;display:flex;gap:5px;flex-wrap:wrap">${x.pend?b('✅ Validar',x,'crdIrValidar','btn-primary'):''}${b('📚 Analítico',x,'crdAnaModal')}${b('🎓 Títulos',x,'crdTitModal')}${b('📎 Antecedentes',x,'crdAntModal')}${b('📊 Puntajes',x,'crdVerPuntajes')}${b(x.v?'🔁 Actualizar':'🪪 Emitir',x,'crdEmitirModal',x.v?'btn-ghost':'btn-primary')}</td></tr>`;
   }).join('');
   return `${sectionHeader('Credenciales')}
    <div class="alert-info" style="margin-bottom:14px">🪪 Cada agente tiene <strong>una sola credencial</strong>, igual en todas las instituciones donde trabaja (se identifica por DNI). Desde acá el Administrador valida títulos y antecedentes y emite las credenciales.</div>
@@ -18128,12 +18128,14 @@ function crdGuardarZona(v){
 }
 function crdVerPuntajes(campo,id){
   const ag=crdAgenteDe(campo,id); if(!ag) return;
-  showModal('Puntajes — '+crdNombre(ag.obj),`<div style="background:#f8fafc;padding:6px;border-radius:10px">${crdPuntajesHTML(crdPuntajes(ag),'#1a3a5c')}</div>`);
+  const S=crdSageDe(ag);
+  showModal('Puntajes — '+crdNombre(ag.obj),`<div style="background:#f8fafc;padding:6px;border-radius:10px">${S?crdSagePuntajesHTML(S,'#1a3a5c'):crdPuntajesHTML(crdPuntajes(ag),'#1a3a5c')}</div>`);
 }
 function crdEmitirModal(campo,id){
   if(!puedeEmitirCredencial()) return;
   const ag=crdAgenteDe(campo,id); if(!ag) return;
-  const p=crdPuntajes(ag), h=new Date(), nPend=crdPendientesAnt(ag), act=!!crdVigente(ag);
+  const p=crdPuntajes(ag), h=new Date(), nPend=crdPendientesAnt(ag), act=!!crdVigente(ag), S=crdSageDe(ag);
+  if(S) p.total=parseFloat(S.total)||0;
   h.setFullYear(h.getFullYear()+2);
   const rec=crdPendiente(ag), motivo=rec?rec.motivo:crdMotivoAuto(ag);
   const cab=`<div style="font-size:13px;margin-bottom:12px"><strong>${crdEsc(crdNombre(ag.obj))}</strong> · DNI ${crdEsc(ag.obj.dni||'—')} · ${crdRolLabel(ag)}<br>Motivo: <strong>${crdEsc(motivo)}</strong> · Puntaje total: <strong>${p.total.toFixed(2)}</strong></div>`;
@@ -18164,7 +18166,8 @@ function crdEmitir(campo,id){
     emitidaPor:nombreActor()||currentUser.usuario,obsEmision:document.getElementById('crd-eobs')?.value||'',
     motivoRechazo:'',rechazoReciente:''});
   const F=crdFoto(ag,true);   // se congela lo computado a la fecha de emisión
-  Object.assign(rec,{puntaje:F.live,snapV2:true,snapDes:(()=>{const q=crdPuntajes(ag);return {total:q.total,ant:q.antecedentes,antTit:q.antTit,antCap:q.antCap,servicios:q.servicios,zona:q.zona,conceptos:q.conceptos,jerarquia:q.jerarquia};})(),snapCargos:JSON.parse(JSON.stringify(crdCargosHTML(ag,F.live))),snapTits2:F.tits,snapN:F.nTit});
+  const S=crdSageDe(ag);
+  Object.assign(rec,{puntaje:S?(parseFloat(S.total)||0):F.live,snapV2:true,snapDes:(()=>{const q=crdPuntajes(ag);if(S){const v=i=>parseFloat((S.res[i]||[])[1])||0;return {total:parseFloat(S.total)||0,ant:v(2),antTit:0,antCap:v(2),servicios:v(1),zona:v(3),conceptos:v(4),jerarquia:v(5),fuente:'SAGE · '+S.listado};}return {total:q.total,ant:q.antecedentes,antTit:q.antTit,antCap:q.antCap,servicios:q.servicios,zona:q.zona,conceptos:q.conceptos,jerarquia:q.jerarquia};})(),snapCargos:S?S.an.map(x=>[x.c,crdSageCar(x.car),parseFloat(x.p)||0]):JSON.parse(JSON.stringify(crdCargosHTML(ag,F.live))),snapTits2:S?S.tit.map(t=>t.n):F.tits,snapN:S?S.tit.length:F.nTit});
   guardarEstado(); closeModal(); showToast('✅ Credencial '+rec.nro+(yaEmitida?' actualizada':' emitida')); navigate('credenciales');
 }
 function crdRechazarModal(cid){
