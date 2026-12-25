@@ -124,18 +124,6 @@ do $$ begin
   insert into public.registros(institucion_id,coleccion,id,datos) values (1,'calificacionesAdultos','c2','{"alumnoId":101,"estado":"Aprobado"}');
   raise exception 'FALLA: docente cargó cuadro de adultos a alumno ajeno';
 exception when insufficient_privilege then raise notice 'ok  docente no carga cuadro de adultos a alumnos ajenos'; end $$;
--- credencial: importa su copia de SAGE y presenta reclamos propios; no ajenos ni resueltos
-insert into public.registros(institucion_id,coleccion,id,datos) values (1,'credencialesSage','cs1','{"docenteId":10,"dni":"1"}');
-insert into public.registros(institucion_id,coleccion,id,datos) values (1,'reclamosCredencial','rc1','{"docenteId":10,"estado":"Pendiente","tema":"Puntajes"}');
-select t_eq(t_ids('reclamosCredencial'), '1:rc1', 'docente presenta un reclamo sobre su credencial');
-do $$ begin
-  insert into public.registros(institucion_id,coleccion,id,datos) values (1,'reclamosCredencial','rc2','{"docenteId":99,"estado":"Pendiente"}');
-  raise exception 'FALLA: docente presentó un reclamo a nombre de otro agente';
-exception when insufficient_privilege then raise notice 'ok  docente no presenta reclamos de otros agentes'; end $$;
-do $$ begin
-  update public.registros set datos = jsonb_set(datos,'{estado}','"Resuelto"') where coleccion='reclamosCredencial' and id='rc1';
-  raise exception 'FALLA: docente resolvió su propio reclamo';
-exception when others then raise notice 'ok  docente no resuelve su propio reclamo'; end $$;
 -- nota a alumno de otro curso: no
 do $$ begin
   insert into public.registros(institucion_id,coleccion,id,datos) values (1,'notas','999','{"alumnoId":101,"nota":1}');

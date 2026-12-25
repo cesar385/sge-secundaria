@@ -550,7 +550,7 @@ function createEmptyInstData(){
     traslados:[], permutas:[], bajasTramite:[], certificacionesMedicas:[], antecedentesAgente:[],
     liquidaciones:[], liqExcluidas:[], credenciales:[], competenciasExtra:[], puntajesCap:[],
     asistenciasMateria:[], preinscripciones:[], movimientosAlumnos:[], pases:[], materiasAdeudadas:[],
-    diasClase:[], cierreNotas:[], serviciosAlumno:[], calificacionesAdultos:[], credencialesSage:[], reclamosCredencial:[],
+    diasClase:[], cierreNotas:[], serviciosAlumno:[], calificacionesAdultos:[],
   };
 }
 
@@ -1737,7 +1737,7 @@ const ENTIDADES_INST = ['docentes','alumnos','cursos','notas','asistencias','lic
   'conceptosPeriodo','justificaciones','comunicados',
   'traslados','permutas','bajasTramite','certificacionesMedicas','antecedentesAgente',
   'liquidaciones','liqExcluidas','asistenciasMateria','credenciales','competenciasExtra','puntajesCap',
-  'preinscripciones','movimientosAlumnos','pases','materiasAdeudadas','diasClase','cierreNotas','serviciosAlumno','configBoletin','credencialesSage','reclamosCredencial'];
+  'preinscripciones','movimientosAlumnos','pases','materiasAdeudadas','diasClase','cierreNotas','serviciosAlumno','configBoletin'];
 const HOJAS_GLOBALES = ['USUARIOS','INSTITUCIONES'];
 const HOJA_META = 'META';
 const SHEETS_ID_PREDETERMINADO = '15Iz1QYDvUkb86oPXFVDswAl5uvZ_QMrWouZfEhDtVGw';   // planilla de sincronización del sistema
@@ -17369,7 +17369,7 @@ const CRD_BAREMO={
   jerarquia:{'Director':0.25,'Vice':0.2,'Secretario':0.15}   // puntos por año en el cargo
 };
 const CRD_MOTIVOS=['Primera emisión','Renovación','Duplicado por extravío','Actualización de datos'];
-const CRD_TABS=[['puntajes','Puntajes'],['analitico','Analítico'],['titulos','Títulos'],['antecedentes','Antecedentes'],['reclamos','Reclamos'],['solicitud','Solicitud de Credencial'],['credencial','Credencial']];
+const CRD_TABS=[['puntajes','Puntajes'],['analitico','Analítico'],['titulos','Títulos'],['antecedentes','Antecedentes'],['solicitud','Solicitud de Credencial'],['credencial','Credencial']];
 let crdF={tab:'puntajes'}, crdAdminF={q:'',est:'todos'}, crdAnaQ='', crdAnaK='', crdAntQ='', crdAntE='';
 
 function puedeEmitirCredencial(){ return !!currentUser && (currentUser.rol==='admin'||currentUser.rol==='institucion'); }
@@ -17596,14 +17596,9 @@ function renderMiCredencial(){
   else if(tab==='analitico') body=crdAnaliticoHTML(ag);
   else if(tab==='titulos') body=crdTitulosHTML(ag);
   else if(tab==='antecedentes') body=crdAntecedentesHTML(ag);
-  else if(tab==='reclamos') body=crdReclamosHTML(ag);
   else if(tab==='solicitud') body=crdSolicitudHTML(ag,rc);
   else body=crdCredencialTabHTML(ag,rc);
-  const sage=crdSageDe(ag);
-  if(sage){ const v=crdSageVistaHTML(ag,sage,rc); if(v.html) return `<div style="max-width:1100px">${header}${v.barra}${v.html}</div>`;
-    return `<div style="max-width:1100px">${header}${v.barra}${tabs}<div style="background:#f8fafc;border-radius:0 0 12px 12px;padding:20px;box-shadow:0 1px 6px rgba(0,0,0,.07);border-top:1px solid #e2e8f0">${aviso}${body}</div></div>`; }
-  const imp=`<div style="text-align:right;margin:-4px 0 10px"><button class="btn btn-ghost btn-sm" onclick="crdSageImportarModal()">📥 Importar mi credencial de SAGE</button></div>`;
-  return `<div style="max-width:1100px">${header}${imp}${tabs}<div style="background:#f8fafc;border-radius:0 0 12px 12px;padding:20px;box-shadow:0 1px 6px rgba(0,0,0,.07);border-top:1px solid #e2e8f0">${aviso}${body}</div></div>`;
+  return `<div style="max-width:1100px">${header}${tabs}<div style="background:#f8fafc;border-radius:0 0 12px 12px;padding:20px;box-shadow:0 1px 6px rgba(0,0,0,.07);border-top:1px solid #e2e8f0">${aviso}${body}</div></div>`;
 }
 function crdAnaliticoHTML(ag,adm){
   const F=crdFoto(ag,adm), rows=F.rows, nTit=F.nTit;
@@ -17612,9 +17607,8 @@ function crdAnaliticoHTML(ag,adm){
   crdAnaQ=''; crdAnaK='';
   const cnt={DOC:0,HAB:0,SUP:0}; rows.forEach(r=>cnt[r[1]==='SUP 1D'?'SUP':r[1]]++);
   const td='padding:6px 10px;border-bottom:1px solid #eef2f7;font-size:12.5px;vertical-align:middle';
-  const obsS=crdSageObsDe(ag);
-  const trs=rows.map(r=>{ const e=r[4], c=colK[r[1]], ob=obsS[crdNorm(r[0]).replace(/\s+/g,' ').trim()]; return `<tr class="crd-comp" data-n="${crdEsc(crdNorm(r[0]+' '+r[3]))}" data-k="${r[1]==='SUP 1D'?'SUP':r[1]}">
-    <td style="${td};min-width:260px"><div style="font-weight:800;color:#374151">${crdEsc(r[0])}${e?' <span title="Agregada por el Administrador" style="font-size:10px;background:#dbeafe;color:#1e40af;padding:1px 7px;border-radius:10px">➕ Admin</span>':''}</div><div style="font-size:11px;color:#94a3b8;margin-top:1px">${crdEsc(String(r[3]).toUpperCase())}</div>${ob?`<div style="font-size:11.5px;font-weight:800;color:#b42318;margin-top:3px">⚠ ${crdEsc(ob)} <span style="font-weight:500;color:#94a3b8">(según SAGE)</span></div>`:''}</td>
+  const trs=rows.map(r=>{ const e=r[4], c=colK[r[1]]; return `<tr class="crd-comp" data-n="${crdEsc(crdNorm(r[0]+' '+r[3]))}" data-k="${r[1]==='SUP 1D'?'SUP':r[1]}">
+    <td style="${td};min-width:260px"><div style="font-weight:800;color:#374151">${crdEsc(r[0])}${e?' <span title="Agregada por el Administrador" style="font-size:10px;background:#dbeafe;color:#1e40af;padding:1px 7px;border-radius:10px">➕ Admin</span>':''}</div><div style="font-size:11px;color:#94a3b8;margin-top:1px">${crdEsc(String(r[3]).toUpperCase())}</div></td>
     <td style="${td};white-space:nowrap"><span style="background:${c[1]};color:${c[0]};font-size:11px;font-weight:800;padding:2px 9px;border-radius:10px">${car[r[1]]}</span></td>
     <td style="${td};text-align:center">${e?(parseFloat(e.antig)||0).toFixed(1):'0.0'}</td>
     <td style="${td};text-align:center">${Math.max(0,nTit-1)}</td>
@@ -17874,232 +17868,6 @@ function crdAvisoPeriodo(ag){
   if(rec&&rec.estado==='Solicitada') return caja('#ecfdf5','#a7f3d0','#065f46',`🟢 Período de ${crdEstadoEf(rec,ag)==='En revisión'?'revisión':'emisión'}: los puntajes se actualizan automáticamente en la credencial hasta que sea emitida.`);
   return '';
 }
-// ── Credencial oficial de SAGE (importada) y reclamos ──────────────────────
-// La copia de "Mi Credencial" de SAGE se importa desde su archivo HTML y se
-// guarda por DNI en cada institución donde está el agente. Se muestra tal cual
-// figura en SAGE (Analítico Vigente / Actualización Provisoria), junto al
-// cálculo propio del SGE.
-const CRD_SAGE_TABS=['Puntajes','Analítico','Títulos','Antecedentes','Reclamos','Solicitud de Credencial','Credencial'];
-const CRD_RECLAMO_TEMAS=['Puntajes','Analítico','Títulos','Antecedentes','Otro'];
-function crdDniNorm(v){ return String(v||'').replace(/\D/g,''); }
-function crdSageLista(){ if(!Array.isArray(DB.credencialesSage)) DB.credencialesSage=[]; return DB.credencialesSage; }
-function crdSageDe(ag){ const dni=crdDniNorm(ag&&ag.obj&&ag.obj.dni); if(!dni) return null; return crdSageLista().find(s=>crdDniNorm(s.dni)===dni)||null; }
-// Cargos que SAGE marca con alguna observación (p. ej. «No cumple con los requisitos para el cargo»)
-function crdSageObsDe(ag){
-  const s=crdSageDe(ag), m={}; if(!s) return m;
-  const L=s.listados.prov||s.listados.vig||Object.values(s.listados)[0];
-  ((L&&L.an)||[]).forEach(x=>{ if(x.obs) m[crdNorm(x.c).replace(/\s+/g,' ').trim()]=x.obs; });
-  return m;
-}
-function crdSageParsear(texto){
-  const t=String(texto||'');
-  const m=t.match(/const\s+D\s*=\s*(\{[\s\S]*?\})\s*;\s*\n/);
-  if(!m) throw new Error('El archivo no es una copia de «Mi Credencial» de SAGE.');
-  let D; try{ D=JSON.parse(m[1]); }catch(e){ throw new Error('No se pudieron leer los datos del archivo.'); }
-  const listados={};
-  Object.keys(D).forEach(k=>{ const L=D[k];
-    if(!L||!Array.isArray(L.res)||!Array.isArray(L.an)) return;
-    listados[k]={label:String(L.label||k),res:L.res,fecha:L.fecha||'',total:L.total||'',det:L.det||[],dtot:L.dtot||[],
-      an:L.an.map(x=>({c:x.c,t:x.t,car:x.car,at:x.at,ot:x.ot,p:x.p,r:x.r,obs:x.obs||''})),
-      tit:L.tit||[],ant:L.ant||[],tabs:(L.tabs||[]).filter(x=>CRD_SAGE_TABS.includes(x)),reclamos:L.reclamos||'',reclamosInfo:L.reclamosInfo||''}; });
-  if(!Object.keys(listados).length) throw new Error('El archivo no tiene listados de credencial.');
-  const per=t.match(/class="persona">\s*([^<|]+?)\s*\|\s*DNI:\s*(\d+)/);
-  const fe=t.match(/(?:generada|actualizada)\s+el\s+(\d{2}\/\d{2}\/\d{4})/i);
-  return {nombre:per?per[1].trim():'',dni:per?per[2]:'',fechaSage:fe?fe[1]:'',listados};
-}
-// Guarda la credencial en todas las instituciones donde hay un agente con ese DNI
-function crdSageGuardar(datos){
-  const dni=crdDniNorm(datos.dni); let n=0;
-  INSTITUCIONES.forEach(inst=>{ if(!INST_DATA[inst.id]) return;
-    sgeEnInstitucion(inst.id,()=>{
-      const doc=(DB.docentes||[]).find(d=>crdDniNorm(d.dni)===dni), pre=doc?null:(DB.preceptores||[]).find(p=>crdDniNorm(p.dni)===dni);
-      if(!doc&&!pre) return;
-      const L=crdSageLista(), prev=L.find(s=>crdDniNorm(s.dni)===dni);
-      const rec={id:prev?prev.id:uid(),dni,docenteId:doc?doc.id:undefined,preceptorId:pre?pre.id:undefined,nombre:datos.nombre,fechaSage:datos.fechaSage,importada:new Date().toISOString().slice(0,10),importadaPor:currentUser?currentUser.usuario:'',listados:datos.listados};
-      if(prev) Object.assign(prev,rec); else L.push(rec);
-      n++;
-    });
-  });
-  return n;
-}
-function crdSageImportarModal(campo,id){
-  const ag=campo?crdAgenteDe(campo,id):crdAgenteActual(); if(!ag) return;
-  if(campo&&!puedeEmitirCredencial()) return;
-  window._crdSageAg={campo:ag.campo,id:ag.id};
-  showModal('Importar credencial de SAGE',`<div style="font-size:13px;color:#334155;line-height:1.5">
-    <p style="margin:0 0 10px">Elegí la copia de <strong>Mi Credencial</strong> de SAGE (archivo <code>.html</code>) de <strong>${crdEsc(crdNombre(ag.obj))}</strong> (DNI ${crdEsc(ag.obj.dni||'—')}).</p>
-    <input type="file" id="crd-sage-file" accept=".html,.htm,text/html" class="form-input">
-    <div id="crd-sage-msg" style="margin-top:10px;font-size:12.5px"></div>
-    <p style="margin:10px 0 0;color:#64748b;font-size:12px">Se guardan los puntajes, el analítico, los títulos, los antecedentes y los reclamos tal como figuran en SAGE. El DNI del archivo tiene que coincidir con el del agente.</p></div>
-    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="crdSageImportarArchivo()">📥 Importar</button></div>`);
-}
-function crdSageImportarArchivo(){
-  const f=document.getElementById('crd-sage-file')?.files?.[0], msg=document.getElementById('crd-sage-msg');
-  const mal=t=>{ if(msg){ msg.style.color='#b91c1c'; msg.textContent='⚠️ '+t; } };
-  if(!f) return mal('Elegí el archivo.');
-  const r=new FileReader();
-  r.onload=()=>{ try{ crdSageImportarTexto(String(r.result)); }catch(e){ mal(e.message||'No se pudo importar.'); } };
-  r.readAsText(f,'utf-8');
-}
-function crdSageImportarTexto(texto,agRef){
-  const ref=agRef||window._crdSageAg||{}, ag=ref.campo?crdAgenteDe(ref.campo,ref.id):crdAgenteActual();
-  if(!ag) throw new Error('No se encontró el agente.');
-  const datos=crdSageParsear(texto);
-  if(datos.dni&&crdDniNorm(datos.dni)!==crdDniNorm(ag.obj.dni)) throw new Error(`El archivo es de DNI ${datos.dni} y el agente tiene DNI ${ag.obj.dni||'sin cargar'}.`);
-  if(!datos.dni) datos.dni=ag.obj.dni;
-  const n=crdSageGuardar(datos);
-  guardarEstado(); closeModal();
-  crdF.fuente=datos.listados.prov?'prov':Object.keys(datos.listados)[0]; crdF.stab='Puntajes';
-  showToast(`✅ Credencial de SAGE importada${n>1?` en ${n} instituciones`:''}`);
-  navigate(currentSection||'mi-credencial');
-  return n;
-}
-function crdSageBorrar(campo,id){
-  const ag=campo?crdAgenteDe(campo,id):crdAgenteActual(); if(!ag) return;
-  if(!confirmarAccion('¿Quitar la copia de SAGE de '+crdNombre(ag.obj)+'? (el cálculo del SGE no cambia)')) return;
-  const dni=crdDniNorm(ag.obj.dni);
-  INSTITUCIONES.forEach(inst=>{ if(INST_DATA[inst.id]) sgeEnInstitucion(inst.id,()=>{ DB.credencialesSage=crdSageLista().filter(s=>crdDniNorm(s.dni)!==dni); }); });
-  crdF.fuente='sge'; guardarEstado(); showToast('Copia de SAGE quitada'); navigate(currentSection||'mi-credencial');
-}
-function confirmarAccion(t){ try{ return window.confirm(t); }catch(e){ return true; } }
-
-// Vistas de un listado de SAGE
-function crdSageTabsHTML(L,tab,rc){
-  return `<div style="background:${rc};border-radius:8px 8px 0 0;padding:6px 8px 0;display:flex;gap:3px;flex-wrap:wrap">${L.tabs.map(t=>`<button onclick="crdF.stab='${t}';navigate(currentSection||'mi-credencial')" style="background:${tab===t?'#fff':'transparent'};color:${tab===t?rc:'#fff'};opacity:${tab===t?1:.85};border:none;border-radius:6px 6px 0 0;padding:8px 14px;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;font-family:inherit">${crdEsc(t)}</button>`).join('')}</div>`;
-}
-function crdSagePuntajesHTML(L,color){
-  const fila=(l,v)=>`<div style="display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #eef2f7;font-size:13px"><span style="color:#475569">${crdEsc(l)}</span><strong style="color:#1e293b;text-align:right">${crdEsc(v)}</strong></div>`;
-  const th=['Año','Concepto','Jerarquía','Zona','Servicios'].map((h,i)=>`<th style="padding:8px 10px;background:#f1f5f9;color:#334155;text-align:${i?'right':'left'};border-bottom:2px solid #cbd5e1">${h}</th>`).join('');
-  return `<div style="display:grid;grid-template-columns:minmax(260px,1fr) minmax(300px,1.5fr);gap:18px;align-items:start">
-    <div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px 18px">
-      <div style="font-weight:900;color:${color};font-size:15px;margin-bottom:6px">Resumen de puntajes</div>
-      ${L.res.map(r=>fila(r[0],r[1])).join('')}${fila('Fecha de Evaluación',L.fecha||'—')}
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;background:${color};color:#fff;border-radius:10px;padding:12px 16px"><span style="font-weight:800">Total</span><span style="font-size:22px;font-weight:900">${crdEsc(L.total)}</span></div></div>
-    <div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px 18px;overflow-x:auto">
-      <div style="font-weight:900;color:${color};font-size:15px;margin-bottom:10px">Detalle de puntajes</div>
-      <table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr>${th}</tr></thead><tbody>
-      ${L.det.map((r,i)=>`<tr style="background:${i%2?'#fafbfc':'#fff'}">${r.map((x,j)=>`<td style="padding:7px 10px;${j?'text-align:right':'font-weight:700'}">${crdEsc(x)}</td>`).join('')}</tr>`).join('')}
-      ${L.dtot.length?`<tr style="background:#f1f5f9;font-weight:900"><td style="padding:8px 10px">Total</td>${L.dtot.map(x=>`<td style="padding:8px 10px;text-align:right">${crdEsc(x)}</td>`).join('')}</tr>`:''}</tbody></table></div></div>`;
-}
-function crdSageAnaliticoHTML(L){
-  crdAnaQ=''; crdAnaK='';
-  const nNo=L.an.filter(x=>x.obs).length;
-  const td='padding:6px 10px;border-bottom:1px solid #eef2f7;font-size:12.5px;vertical-align:middle';
-  const trs=L.an.map(x=>`<tr class="crd-comp" data-n="${crdEsc(crdNorm(x.c+' '+x.t))}" data-k="${x.obs?'NO':'SI'}" style="${x.obs?'background:#fff7f7':''}">
-    <td style="${td};min-width:260px"><div style="font-weight:800;color:#374151">${crdEsc(x.c)}</div><div style="font-size:11px;color:#94a3b8;margin-top:1px">${crdEsc(x.t)}</div>${x.obs?`<div style="font-size:11.5px;font-weight:800;color:#b42318;margin-top:3px">⚠ ${crdEsc(x.obs)}</div>`:''}</td>
-    <td style="${td};white-space:nowrap">${crdEsc(x.car)}</td><td style="${td};text-align:center">${crdEsc(x.at)}</td><td style="${td};text-align:center">${crdEsc(x.ot)}</td>
-    <td style="${td};text-align:center;font-weight:800;color:#1a3a5c">${crdEsc(x.p)}</td><td style="${td};white-space:nowrap">${crdEsc(x.r)}</td></tr>`).join('');
-  const th=(l,al)=>`<th style="position:sticky;top:0;z-index:1;background:#1e293b;color:#fff;padding:8px 10px;font-size:11.5px;text-align:${al||'left'};white-space:nowrap">${l}</th>`;
-  const chip=(k,l,n,c)=>`<button type="button" data-chip="${k}" onclick="crdAnaCar('${k}')" style="border:1.5px solid ${c};background:${k===''?c:'#fff'};color:${k===''?'#fff':c};border-radius:16px;padding:4px 13px;font-size:12px;font-weight:800;cursor:pointer;font-family:inherit">${l} (${n})</button>`;
-  return `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
-     <input class="form-input" style="flex:1;min-width:220px" placeholder="🔍 Buscar Cargo / Asignatura" oninput="crdAnaFiltro(this.value)">
-     <div id="crd-ana-chips" style="display:flex;gap:6px;flex-wrap:wrap">${chip('','Todas',L.an.length,'#1e293b')}${chip('SI','Cumple requisitos',L.an.length-nNo,'#166534')}${nNo?chip('NO','No cumple requisitos',nNo,'#b42318'):''}</div></div>
-   <div style="margin-bottom:8px;color:#475569;font-size:13px">Listado de competencias: <strong id="crd-ana-n">${L.an.length}</strong></div>
-   <div style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;max-height:min(62vh,560px);overflow:auto"><table class="no-pag" style="width:100%;border-collapse:collapse">
-     <thead><tr>${th('Cargo / Asignatura (título evaluado)')}${th('Carácter')}${th('Antigüedad título','center')}${th('Otros títulos','center')}${th('Puntaje','center')}${th('Resolución')}</tr></thead>
-     <tbody id="crd-ana-lista">${trs||'<tr><td colspan="6" style="padding:18px;text-align:center;color:#94a3b8">Sin competencias</td></tr>'}</tbody></table></div>`;
-}
-function crdSageTitulosHTML(L){
-  const td='padding:11px 12px;border-bottom:1px solid #eef2f7;font-size:13.5px;color:#1e293b;vertical-align:middle';
-  const th=(l,al)=>`<th style="position:sticky;top:0;z-index:1;background:#fff;padding:10px 12px;font-size:13px;font-weight:600;color:#334155;text-align:${al||'left'};border-bottom:1.5px solid #1e293b;white-space:nowrap">${l}</th>`;
-  return `<input class="form-input" style="width:100%;margin-bottom:14px" placeholder="Buscar título" oninput="crdTitFiltro(this.value)">
-   <div style="font-size:15px;color:#1e293b;margin-bottom:8px">Listado completo de títulos <span style="font-size:12.5px;color:#64748b">· <span id="crd-tit-n">${L.tit.length}</span></span></div>
-   <div style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;max-height:min(62vh,560px);overflow:auto"><table class="no-pag" style="width:100%;border-collapse:collapse"><thead><tr>${th('ID','center')}${th('Nombre título')}${th('Fecha de egreso','center')}${th('Puntaje (Otros títulos)','center')}</tr></thead>
-   <tbody id="crd-tit-lista">${L.tit.map(t=>`<tr class="crd-tit" data-n="${crdEsc(crdNorm(t.n))}"><td style="${td};text-align:center">${crdEsc(t.i)}</td><td style="${td}">${crdEsc(t.n)}</td><td style="${td};text-align:center">${crdEsc(t.e)}</td><td style="${td};text-align:center">${crdEsc(t.f)}</td></tr>`).join('')||'<tr><td colspan="4" style="padding:18px;text-align:center;color:#94a3b8">Sin títulos</td></tr>'}</tbody></table></div>`;
-}
-function crdSageAntecedentesHTML(L){
-  crdAntQ=''; crdAntE='';
-  const td='padding:6px 10px;border-bottom:1px solid #eef2f7;font-size:12.5px;vertical-align:middle';
-  const th=(l,al)=>`<th style="position:sticky;top:0;z-index:1;background:#1e293b;color:#fff;padding:8px 10px;font-size:11.5px;text-align:${al||'left'};white-space:nowrap">${l}</th>`;
-  const tot=L.ant.reduce((s,a)=>s+(parseFloat(a.p)||0),0);
-  return `<input class="form-input" style="width:100%;margin-bottom:10px" placeholder="🔍 Buscar antecedente" oninput="crdAntFiltro(this.value)">
-   <div style="margin-bottom:8px;color:#475569;font-size:13px">Resultados: <strong id="crd-ant-n">${L.ant.length}</strong> · Suma de puntajes: <strong>${tot.toFixed(2)}</strong></div>
-   <div style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;max-height:min(62vh,560px);overflow:auto"><table class="no-pag" style="width:100%;border-collapse:collapse">
-    <thead><tr>${th('Denominación')}${th('Fecha de otorgado')}${th('Fecha registrado')}${th('Norma')}${th('Puntaje','center')}</tr></thead>
-    <tbody id="crd-ant-lista">${L.ant.map(a=>`<tr class="crd-ant" data-n="${crdEsc(crdNorm(a.n+' '+a.r))}" data-e="V" data-p="0"><td style="${td};min-width:240px;font-weight:700;color:#1e40af">${crdEsc(a.n)}</td><td style="${td};white-space:nowrap">${crdEsc(a.f)}</td><td style="${td};white-space:nowrap">${crdEsc(a.o)}</td><td style="${td};white-space:nowrap">${crdEsc(a.r)}</td><td style="${td};text-align:center;font-weight:800;color:#1a3a5c">${crdEsc(a.p)}</td></tr>`).join('')||'<tr><td colspan="5" style="padding:18px;text-align:center;color:#94a3b8">Sin antecedentes</td></tr>'}</tbody></table></div>`;
-}
-function crdSageReclamosHTML(L){
-  const abierto=/habilitado hasta/i.test(L.reclamos||'');
-  return `<div style="background:${abierto?'#fff8e1':'#f1f5f9'};border:1px solid ${abierto?'#f1d58a':'#cbd5e1'};border-radius:10px;padding:12px 16px;font-size:13.5px;color:#1e293b;margin-bottom:12px"><strong>${crdEsc(L.reclamos||'Sin información de reclamos.')}</strong></div>
-   <div style="background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:14px 16px;font-size:13px;color:#334155;line-height:1.5">${crdEsc(L.reclamosInfo||'Los reclamos sobre la credencial oficial se presentan en SAGE › Mi Credencial › Reclamos.')}
-   <div style="margin-top:10px"><a class="btn btn-primary btn-sm" href="https://sage.entrerios.gov.ar/" target="_blank" rel="noopener">Abrir SAGE</a></div></div>`;
-}
-function crdSageVistaHTML(ag,s,rc){
-  const keys=Object.keys(s.listados), fuente=keys.includes(crdF.fuente)||crdF.fuente==='sge'?crdF.fuente:(s.listados.prov?'prov':keys[0]);
-  crdF.fuente=fuente;
-  const btn=(k,l)=>`<button onclick="crdF.fuente='${k}';navigate(currentSection||'mi-credencial')" style="border:1.5px solid #1457a8;background:${fuente===k?'#1457a8':'#fff'};color:${fuente===k?'#fff':'#1457a8'};border-radius:6px;padding:6px 14px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit">${crdEsc(l)}</button>`;
-  const barra=`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:12px">
-    <div style="display:flex;gap:8px;flex-wrap:wrap">${keys.map(k=>btn(k,s.listados[k].label)).join('')}${btn('sge','Cálculo del SGE')}</div>
-    <div style="font-size:12px;color:#64748b">Copia de SAGE${s.fechaSage?' del '+crdEsc(s.fechaSage):''} · importada el ${fmtDate(s.importada)} <button class="btn btn-ghost btn-sm" onclick="crdSageImportarModal()">📥 Actualizar</button> <button class="btn btn-ghost btn-sm" title="Quitar la copia de SAGE" onclick="crdSageBorrar()">🗑️</button></div></div>`;
-  if(fuente==='sge') return {barra,html:null};
-  const L=s.listados[fuente], tab=L.tabs.includes(crdF.stab)?crdF.stab:L.tabs[0]||'Puntajes';
-  let body;
-  if(tab==='Puntajes') body=crdSagePuntajesHTML(L,rc);
-  else if(tab==='Analítico') body=crdSageAnaliticoHTML(L);
-  else if(tab==='Títulos') body=crdSageTitulosHTML(L);
-  else if(tab==='Antecedentes') body=crdSageAntecedentesHTML(L);
-  else if(tab==='Reclamos') body=crdSageReclamosHTML(L);
-  else if(tab==='Solicitud de Credencial') body=`<div style="background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:14px 16px;font-size:13px">Solicitudes disponibles en SAGE: <strong>Por incorporación de títulos</strong> · <strong>Para Cargos de Conducción</strong>. Para pedir la credencial del SGE, elegí «Cálculo del SGE».</div>`;
-  else body=`<div style="background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:14px 16px;font-size:13px">La credencial oficial (PDF) se descarga desde SAGE › Mi Credencial › ${crdEsc(L.label)} › Credencial.</div>`;
-  return {barra,html:crdSageTabsHTML(L,tab,rc)+`<div style="background:#f8fafc;border-radius:0 0 12px 12px;padding:20px;box-shadow:0 1px 6px rgba(0,0,0,.07);border-top:1px solid #e2e8f0">${body}</div>`};
-}
-
-// Reclamos sobre la credencial del SGE (período que fija el Administrador)
-function crdReclamosLista(){ if(!Array.isArray(DB.reclamosCredencial)) DB.reclamosCredencial=[]; return DB.reclamosCredencial; }
-function crdPeriodoReclamos(){
-  const inst=instActual()||{}, d=inst.crdReclamosDesde||'', h=inst.crdReclamosHasta||'', hoy=new Date().toISOString().slice(0,10);
-  if(!d||!h) return {abierto:false,txt:'Los reclamos no se encuentran habilitados para esta instancia.'};
-  if(hoy<d) return {abierto:false,txt:`El período de reclamos comenzará el día ${fmtDate(d)} a las 00:00 hs.`};
-  if(hoy>h) return {abierto:false,txt:`El período de reclamos finalizó el día ${fmtDate(h)}.`};
-  return {abierto:true,txt:`Período de reclamos habilitado hasta el día ${fmtDate(h)} a las 23:59 hs.`};
-}
-function crdReclamoBadge(e){ const c={Pendiente:['#854d0e','#fef9c3'],Resuelto:['#166534','#dcfce7'],Rechazado:['#991b1b','#fee2e2']}[e]||['#334155','#f1f5f9']; return `<span style="background:${c[1]};color:${c[0]};font-size:11px;font-weight:800;padding:2px 9px;border-radius:10px">${crdEsc(e)}</span>`; }
-function crdReclamosHTML(ag){
-  const P=crdPeriodoReclamos(), mios=crdReclamosLista().filter(r=>r.campo===ag.campo&&r.personaId===ag.id);
-  const form=P.abierto?`<div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin-top:12px">
-     <div style="font-weight:900;color:#1a3a5c;margin-bottom:10px">Nuevo reclamo</div>
-     ${formGroup('¿Sobre qué tema es el reclamo?',`<select id="crd-rec-tema" class="form-input">${CRD_RECLAMO_TEMAS.map(t=>`<option>${t}</option>`).join('')}</select>`)}
-     ${formGroup('Indique el motivo de su reclamo',`<textarea id="crd-rec-motivo" class="form-input" rows="4" maxlength="700" oninput="document.getElementById('crd-rec-cnt').textContent=700-this.value.length"></textarea><div style="font-size:11.5px;color:#64748b;margin-top:3px">Caracteres disponibles: <span id="crd-rec-cnt">700</span></div>`)}
-     <button class="btn btn-primary" onclick="crdReclamoEnviar()">Enviar reclamo</button></div>`:'';
-  const filas=mios.slice().reverse().map(r=>`<tr><td style="padding:8px 12px;white-space:nowrap">${fmtDate(r.fecha)}</td><td style="padding:8px 12px">${crdEsc(r.tema)}</td><td style="padding:8px 12px">${crdEsc(r.motivo)}</td><td style="padding:8px 12px">${crdReclamoBadge(r.estado)}</td><td style="padding:8px 12px;color:#475569">${crdEsc(r.respuesta||'—')}</td></tr>`).join('');
-  return `<div style="background:${P.abierto?'#fff8e1':'#f1f5f9'};border:1px solid ${P.abierto?'#f1d58a':'#cbd5e1'};border-radius:10px;padding:12px 16px;font-size:13.5px"><strong>${crdEsc(P.txt)}</strong></div>${form}
-   <div style="margin-top:14px;background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:auto"><table class="no-pag" style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr>${['Fecha','Tema','Motivo','Estado','Respuesta'].map(h=>`<th style="padding:9px 12px;background:#f1f5f9;color:#334155;text-align:left;border-bottom:2px solid #cbd5e1">${h}</th>`).join('')}</tr></thead><tbody>${filas||'<tr><td colspan="5" style="padding:16px;text-align:center;color:#94a3b8">No presentaste reclamos</td></tr>'}</tbody></table></div>`;
-}
-function crdReclamoEnviar(){
-  const ag=crdAgenteActual(); if(!ag) return;
-  if(!crdPeriodoReclamos().abierto){ showToast('El período de reclamos no está habilitado','#991b1b'); return; }
-  const tema=document.getElementById('crd-rec-tema')?.value||'Otro', motivo=(document.getElementById('crd-rec-motivo')?.value||'').trim().slice(0,700);
-  if(!motivo){ showToast('Indicá el motivo del reclamo','#991b1b'); return; }
-  crdReclamosLista().push({id:uid(),campo:ag.campo,personaId:ag.id,[ag.campo]:ag.id,nombre:crdNombre(ag.obj),dni:ag.obj.dni||'',tema,motivo,fecha:new Date().toISOString().slice(0,10),estado:'Pendiente',usuario:currentUser.usuario});
-  guardarEstado(); showToast('✅ Reclamo enviado'); navigate('mi-credencial');
-}
-function crdGuardarPeriodoReclamos(){
-  if(!puedeEmitirCredencial()) return;
-  const inst=instActual(); if(!inst) return;
-  const d=document.getElementById('crd-rec-desde')?.value||'', h=document.getElementById('crd-rec-hasta')?.value||'';
-  if(d&&h&&h<d){ showToast('La fecha de cierre es anterior a la de inicio','#991b1b'); return; }
-  inst.crdReclamosDesde=d; inst.crdReclamosHasta=h; guardarEstado(); showToast('✅ Período de reclamos guardado');
-}
-function crdReclamosAdminHTML(){
-  const L=crdReclamosLista(); if(!L.length) return '';
-  const filas=L.slice().reverse().map(r=>`<tr style="border-bottom:1px solid #f1f5f9"><td style="padding:8px 12px;white-space:nowrap">${fmtDate(r.fecha)}</td><td style="padding:8px 12px;font-weight:700">${crdEsc(r.nombre)}</td><td style="padding:8px 12px">${crdEsc(r.tema)}</td><td style="padding:8px 12px;max-width:380px">${crdEsc(r.motivo)}</td><td style="padding:8px 12px">${crdReclamoBadge(r.estado)}${r.respuesta?`<div style="font-size:11px;color:#64748b;margin-top:3px">${crdEsc(r.respuesta)}</div>`:''}</td><td style="padding:8px 12px">${r.estado==='Pendiente'?`<button class="btn btn-primary btn-sm" onclick="crdReclamoResponderModal(${r.id})">Responder</button>`:''}</td></tr>`).join('');
-  return `<div style="margin-top:18px;font-weight:900;color:#1a3a5c;margin-bottom:8px">📮 Reclamos de credenciales</div><div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:auto"><table class="no-pag" style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr>${['Fecha','Agente','Tema','Motivo','Estado','Acciones'].map(h=>`<th style="padding:9px 12px;background:#f1f5f9;color:#334155;text-align:left;border-bottom:2px solid #cbd5e1">${h}</th>`).join('')}</tr></thead><tbody>${filas}</tbody></table></div>`;
-}
-function crdReclamoResponderModal(id){
-  if(!puedeEmitirCredencial()) return;
-  const r=crdReclamosLista().find(x=>x.id===id); if(!r) return;
-  showModal('Responder reclamo',`<div style="font-size:13px;margin-bottom:10px"><strong>${crdEsc(r.nombre)}</strong> · ${crdEsc(r.tema)} · ${fmtDate(r.fecha)}<div style="background:#f8fafc;border-radius:8px;padding:8px 10px;margin-top:6px">${crdEsc(r.motivo)}</div></div>
-   ${formGroup('Resolución',`<select id="crd-rr-est" class="form-input"><option>Resuelto</option><option>Rechazado</option></select>`)}${formGroup('Respuesta',`<textarea id="crd-rr-txt" class="form-input" rows="3" maxlength="700"></textarea>`)}
-   <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button class="btn btn-ghost" onclick="closeModal()">Cancelar</button><button class="btn btn-primary" onclick="crdReclamoResponder(${id})">Guardar</button></div>`);
-}
-function crdReclamoResponder(id){
-  if(!puedeEmitirCredencial()) return;
-  const r=crdReclamosLista().find(x=>x.id===id); if(!r) return;
-  const txt=(document.getElementById('crd-rr-txt')?.value||'').trim();
-  if(!txt){ showToast('Escribí la respuesta','#991b1b'); return; }
-  Object.assign(r,{estado:document.getElementById('crd-rr-est')?.value||'Resuelto',respuesta:txt,resueltoPor:currentUser.usuario,fechaRespuesta:new Date().toISOString().slice(0,10)});
-  guardarEstado(); closeModal(); showToast('✅ Reclamo respondido'); navigate('credenciales');
-}
 function crdPaginaHTML(ag,c){
   const o=ag.obj, F=crdFoto(ag), tits=F.tits, rows=F.rows;
   const f=F.r?fmtDate(F.r.fechaEmision):fmtDate(new Date().toISOString().slice(0,10));
@@ -18151,14 +17919,14 @@ function renderCredencialesAdmin(){
     const st=u?crdEstadoBadge(crdEstadoEf(u,a)):'<span style="color:#94a3b8;font-size:12px">Sin credencial</span>';
     const b=(l,fn,cls='btn-ghost')=>`<button class="btn ${cls} btn-sm" onclick="${fn}">${l}</button>`;
     return `<tr style="border-bottom:1px solid #f1f5f9"><td style="padding:9px 12px;font-weight:700">${crdEsc(crdNombre(a.obj))}</td><td style="padding:9px 12px">${crdEsc(a.obj.dni||'—')}</td><td style="padding:9px 12px">${crdRolLabel(a)}</td><td style="padding:9px 12px">${st}${p?`<div style="font-size:11px;color:#92400e;margin-top:3px">${crdEsc(p.motivo)} · ${fmtDate(p.fechaSolicitud)}${crdPendientesAnt(a)?' · '+crdPendientesAnt(a)+' antecedente(s) a evaluar':''}</div>`:''}</td><td style="padding:9px 12px">${crdEsc(v?v.nro:'—')}${v&&v.vigencia?`<div style="font-size:11px;color:#64748b">hasta ${fmtDate(v.vigencia)}</div>`:''}</td>
-      <td style="padding:9px 12px;white-space:nowrap;display:flex;gap:5px;flex-wrap:wrap">${b('📊 Puntajes',`crdVerPuntajes('${a.campo}',${a.id})`)}${b('📚 Analítico',`crdAnaModal('${a.campo}',${a.id})`)}${b('🎓 Títulos',`crdTitModal('${a.campo}',${a.id})`)}${b('📎 Antecedentes',`crdAntModal('${a.campo}',${a.id})`)}${b(crdSageDe(a)?'📥 SAGE ✓':'📥 SAGE',`crdSageImportarModal('${a.campo}',${a.id})`)}${b(v?'🔁 Actualizar':'🪪 Emitir',`crdEmitirModal('${a.campo}',${a.id})`,'btn-primary')}${p?b('✖ Rechazar',`crdRechazarModal(${p.id})`):''}${v?b('🖨️',`crdImprimir('${a.campo}',${a.id},${v.id})`)+b('🚫 Anular',`crdAnularModal(${v.id})`):''}</td></tr>`;
+      <td style="padding:9px 12px;white-space:nowrap;display:flex;gap:5px;flex-wrap:wrap">${b('📊 Puntajes',`crdVerPuntajes('${a.campo}',${a.id})`)}${b('📚 Analítico',`crdAnaModal('${a.campo}',${a.id})`)}${b('🎓 Títulos',`crdTitModal('${a.campo}',${a.id})`)}${b('📎 Antecedentes',`crdAntModal('${a.campo}',${a.id})`)}${b(v?'🔁 Actualizar':'🪪 Emitir',`crdEmitirModal('${a.campo}',${a.id})`,'btn-primary')}${p?b('✖ Rechazar',`crdRechazarModal(${p.id})`):''}${v?b('🖨️',`crdImprimir('${a.campo}',${a.id},${v.id})`)+b('🚫 Anular',`crdAnularModal(${v.id})`):''}</td></tr>`;
   }).join('');
   return `${sectionHeader('Credenciales')}
    <div class="alert-info" style="margin-bottom:14px">🪪 Sólo el <strong>Administrador</strong> y la <strong>Institución</strong> emiten las credenciales de docentes, preceptores, secretarios y directores.</div>
    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">${kpi('Solicitudes pendientes',nSol,'#d97706','sol')}${kpi('Credenciales emitidas',nEm,'#166534','em')}${kpi('Sin credencial',nSin,'#64748b','sin')}${kpi('Todos los agentes',ags.length,'#1a3a5c','todos')}</div>
    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><input id="crd-q" class="form-input" style="max-width:280px" placeholder="Buscar por nombre o DNI" value="${crdEsc(crdAdminF.q)}" oninput="crdAdminF.q=this.value;crdRefrescarLista()">
-    <span style="font-size:12px;color:#64748b">Puntaje de zona por año:</span><input id="crd-zona" type="number" step="0.05" min="0" class="form-input" style="width:90px" value="${parseFloat(inst&&inst.zonaPuntaje)||0}" onchange="crdGuardarZona(this.value)"><span style="font-size:12px;color:#64748b;margin-left:8px">Reclamos desde</span><input id="crd-rec-desde" type="date" class="form-input" style="width:150px" value="${crdEsc(inst&&inst.crdReclamosDesde||'')}" onchange="crdGuardarPeriodoReclamos()"><span style="font-size:12px;color:#64748b">hasta</span><input id="crd-rec-hasta" type="date" class="form-input" style="width:150px" value="${crdEsc(inst&&inst.crdReclamosHasta||'')}" onchange="crdGuardarPeriodoReclamos()"></div>
-   <div id="crd-lista" style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr>${['Agente','DNI','Rol','Estado','N° / Vigencia','Acciones'].map(h=>`<th style="padding:9px 12px;background:#f1f5f9;color:#334155;text-align:left;border-bottom:2px solid #cbd5e1">${h}</th>`).join('')}</tr></thead><tbody>${filas||'<tr><td colspan="6" style="padding:20px;text-align:center;color:#94a3b8">Sin agentes para mostrar</td></tr>'}</tbody></table></div>${crdReclamosAdminHTML()}`;
+    <span style="font-size:12px;color:#64748b">Puntaje de zona por año:</span><input id="crd-zona" type="number" step="0.05" min="0" class="form-input" style="width:90px" value="${parseFloat(inst&&inst.zonaPuntaje)||0}" onchange="crdGuardarZona(this.value)"></div>
+   <div id="crd-lista" style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr>${['Agente','DNI','Rol','Estado','N° / Vigencia','Acciones'].map(h=>`<th style="padding:9px 12px;background:#f1f5f9;color:#334155;text-align:left;border-bottom:2px solid #cbd5e1">${h}</th>`).join('')}</tr></thead><tbody>${filas||'<tr><td colspan="6" style="padding:20px;text-align:center;color:#94a3b8">Sin agentes para mostrar</td></tr>'}</tbody></table></div>`;
 }
 function crdRefrescarLista(){
   const pos=document.getElementById('crd-q')?.selectionStart;

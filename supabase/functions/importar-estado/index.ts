@@ -24,7 +24,7 @@ const COLECCIONES = new Set([
   "antecedentesAgente", "liquidaciones", "liqExcluidas", "credenciales", "competenciasExtra",
   "puntajesCap", "solicitudesPlaza", "alumnos", "notas", "asistencias", "asistenciasMateria",
   "justificaciones", "movimientosAlumnos", "pases", "materiasAdeudadas", "serviciosAlumno",
-  "preinscripciones", "calificacionesAdultos", "solicitudesCambio", "cursos", "plazas", "comunicados", "diasClase", "cierreNotas", "configBoletin", "credencialesSage", "reclamosCredencial",
+  "preinscripciones", "calificacionesAdultos", "solicitudesCambio", "cursos", "plazas", "comunicados", "diasClase", "cierreNotas", "configBoletin",
 ]);
 const ROLES = new Set(["admin", "director", "secretario", "preceptor", "docente", "padre", "alumno"]);
 
