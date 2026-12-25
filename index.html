@@ -18020,6 +18020,8 @@ function sgeUnificarCredenciales(){
       const union=new Map();   // id → {rec, estilo}
       orden.forEach(e=>(e.data[col]||[]).forEach(r=>{ const f=sgeCredRef(r); if(!f||f.campo!==e.campo||f.id!==e.id) return;
         const k=String(r.id); if(!borr.has(k)&&!union.has(k)) union.set(k,{rec:r,estilo:f.estilo}); }));
+      // la copia de SAGE es una sola por persona: queda la de la institución actual (o la primera)
+      if(col==='credencialesSage'&&union.size>1){ const pri=[...union.entries()][0]; union.clear(); union.set(pri[0],pri[1]); }
       ents.forEach(e=>{
         const arr=e.data[col]=Array.isArray(e.data[col])?e.data[col]:[];
         const mios=arr.filter(r=>{const f=sgeCredRef(r);return f&&f.campo===e.campo&&f.id===e.id;});
