@@ -17696,7 +17696,7 @@ function crdAntecedentesHTML(ag,adm){
 function crdAntModal(campo,id){
   if(!puedeEmitirCredencial()) return;
   const ag=crdAgenteDe(campo,id); if(!ag) return;
-  showModal('Antecedentes — '+crdNombre(ag.obj),`<div style="background:#f8fafc;padding:10px;border-radius:10px">${crdAvisoPeriodo(ag)}${crdSageDe(ag)?crdSageAntecedentesHTML(crdSageDe(ag)):crdAntecedentesHTML(ag,true)}</div>`);
+  showModal('Antecedentes — '+crdNombre(ag.obj),`<div style="background:#f8fafc;padding:10px;border-radius:10px">${crdAvisoPeriodo(ag)}${crdSageDe(ag)?crdSageAntecedentesHTML(crdSageDe(ag),crdEsAdmin()?ag:null):crdAntecedentesHTML(ag,true)}</div>`);
 }
 function crdCapPuntaje(campo,id,key,val,el){
   if(!puedeEmitirCredencial()){ showToast('Sólo el Administrador o la Institución puede asignar puntajes','#991b1b'); return; }
@@ -17783,7 +17783,7 @@ function crdTitFiltro(q){
 function crdTitModal(campo,id){
   if(!puedeEmitirCredencial()) return;
   const ag=crdAgenteDe(campo,id); if(!ag) return;
-  showModal('Títulos — '+crdNombre(ag.obj),`<div style="background:#f8fafc;padding:10px;border-radius:10px">${crdAvisoPeriodo(ag)}${crdSageDe(ag)?crdSageTitulosHTML(crdSageDe(ag)):crdTitulosHTML(ag,true)}</div>`);
+  showModal('Títulos — '+crdNombre(ag.obj),`<div style="background:#f8fafc;padding:10px;border-radius:10px">${crdAvisoPeriodo(ag)}${crdSageDe(ag)?crdSageTitulosHTML(crdSageDe(ag),crdEsAdmin()?ag:null):crdTitulosHTML(ag,true)}</div>`);
 }
 function crdSolicitudHTML(ag,rc){
   const rec=crdRec(ag), pen=crdPendiente(ag), nPend=crdPendientesAnt(ag);
@@ -17884,6 +17884,21 @@ function crdSageCar(car){
   return /2do/.test(c)?'DOC 2D':'DOC';
 }
 function crdSageFuente(S){ return `<div style="font-size:11.5px;color:#64748b;margin:-6px 0 12px">Fuente: SAGE · ${crdEsc(S.listado)}${S.fecha?' · Fecha de evaluación '+crdEsc(S.fecha):''}</div>`; }
+function crdSagePtInput(ag,kind,i,val,adm){
+  return `<input type="number" step="0.01" min="0" value="${crdEsc(val)}" title="Puntaje (lo puede cambiar el Administrador)" onchange="crdSagePuntaje('${ag.campo}',${ag.id},'${kind}',${i},this)" style="width:76px;text-align:center;font-weight:800;color:#1a3a5c;border:1.5px solid ${adm?'#2563eb':'#cbd5e1'};border-radius:6px;padding:4px">${adm?' <span title="Puntaje asignado por el Administrador" style="color:#2563eb">✎</span>':''}`;
+}
+function crdSagePuntaje(campo,id,kind,i,el){
+  if(!crdEsAdmin()){ showToast('Sólo el Administrador asigna puntajes','#991b1b'); return; }
+  const ag=crdAgenteDe(campo,id), S=ag&&crdSageDe(ag); if(!S) return;
+  const it=(S[kind]||[])[i]; if(!it) return;
+  const v=parseFloat(el.value);
+  if(isNaN(v)||v<0){ showToast('Ingresá un puntaje válido (0 o más)','#991b1b'); el.value=kind==='tit'?it.f:it.p; return; }
+  const txt=v.toFixed(2);
+  if(kind==='tit'){ if(it.fOrig==null) it.fOrig=it.f; it.f=txt; it.fAdm=txt!==Number(it.fOrig).toFixed(2); }
+  else { if(it.pOrig==null) it.pOrig=it.p; it.p=String(+txt); it.pAdm=Number(txt)!==Number(it.pOrig); }
+  el.value=kind==='tit'?it.f:it.p; el.style.borderColor=(kind==='tit'?it.fAdm:it.pAdm)?'#2563eb':'#cbd5e1';
+  guardarEstado(); showToast('✅ Puntaje guardado');
+}
 function crdSagePuntajesHTML(S,color){
   const fila=(l,v)=>`<div style="display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #eef2f7;font-size:13px"><span style="color:#475569">${crdEsc(l)}</span><strong style="color:#1e293b;text-align:right">${crdEsc(v)}</strong></div>`;
   const th=['Año','Concepto','Jerarquía','Zona','Servicios'].map((h,i)=>`<th style="padding:8px 10px;background:#f1f5f9;color:#334155;text-align:${i?'right':'left'};border-bottom:2px solid #cbd5e1">${h}</th>`).join('');
@@ -17917,16 +17932,16 @@ function crdSageAnaliticoHTML(S){
      <thead><tr>${th('Cargo / Asignatura (título evaluado)')}${th('Carácter')}${th('Antigüedad título','center')}${th('Otros títulos','center')}${th('Puntaje','center')}${th('Resolución')}</tr></thead>
      <tbody id="crd-ana-lista">${trs}</tbody></table></div>`;
 }
-function crdSageTitulosHTML(S){
+function crdSageTitulosHTML(S,ag){
   const td='padding:11px 12px;border-bottom:1px solid #eef2f7;font-size:13.5px;color:#1e293b;vertical-align:middle';
   const th=(l,al)=>`<th style="position:sticky;top:0;z-index:1;background:#fff;padding:10px 12px;font-size:13px;font-weight:600;color:#334155;text-align:${al||'left'};border-bottom:1.5px solid #1e293b;white-space:nowrap">${l}</th>`;
   return crdSageFuente(S)+`<div style="font-size:15px;color:#1e293b;margin-bottom:8px">Buscar título</div>
    <input class="form-input" style="width:100%;margin-bottom:14px" placeholder="Buscar por NOMBRE" oninput="crdTitFiltro(this.value)">
    <div style="font-size:15px;color:#1e293b;margin-bottom:8px">Listado completo de títulos <span style="font-size:12.5px;color:#64748b">· <span id="crd-tit-n">${S.tit.length}</span></span></div>
    <div style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;max-height:min(62vh,560px);overflow:auto"><table class="no-pag" style="width:100%;border-collapse:collapse"><thead><tr>${th('ID','center')}${th('Nombre título')}${th('Fecha de egreso','center')}${th('Puntaje (Otros títulos)','center')}</tr></thead>
-   <tbody id="crd-tit-lista">${S.tit.map(t=>`<tr class="crd-tit" data-n="${crdEsc(crdNorm(t.n))}"><td style="${td};text-align:center">${crdEsc(t.i)}</td><td style="${td}">${crdEsc(t.n)}</td><td style="${td};text-align:center">${crdEsc(t.e)}</td><td style="${td};text-align:center">${crdEsc(t.f)}</td></tr>`).join('')}</tbody></table></div>`;
+   <tbody id="crd-tit-lista">${S.tit.map(t=>`<tr class="crd-tit" data-n="${crdEsc(crdNorm(t.n))}"><td style="${td};text-align:center">${crdEsc(t.i)}</td><td style="${td}">${crdEsc(t.n)}</td><td style="${td};text-align:center">${crdEsc(t.e)}</td><td style="${td};text-align:center">${ag?crdSagePtInput(ag,'tit',S.tit.indexOf(t),t.f,t.fAdm):crdEsc(t.f)}</td></tr>`).join('')}</tbody></table></div>`;
 }
-function crdSageAntecedentesHTML(S){
+function crdSageAntecedentesHTML(S,ag){
   crdAntQ=''; crdAntE='';
   const td='padding:6px 10px;border-bottom:1px solid #eef2f7;font-size:12.5px;vertical-align:middle';
   const th=(l,al)=>`<th style="position:sticky;top:0;z-index:1;background:#1e293b;color:#fff;padding:8px 10px;font-size:11.5px;text-align:${al||'left'};white-space:nowrap">${l}</th>`;
@@ -17934,7 +17949,7 @@ function crdSageAntecedentesHTML(S){
    <div style="margin-bottom:8px;color:#475569;font-size:13px">Resultados: <strong id="crd-ant-n">${S.ant.length}</strong></div>
    <div style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;max-height:min(62vh,560px);overflow:auto"><table class="no-pag" style="width:100%;border-collapse:collapse">
     <thead><tr>${th('Denominación')}${th('Fecha de otorgado')}${th('Fecha registrado')}${th('Norma')}${th('Puntaje','center')}</tr></thead>
-    <tbody id="crd-ant-lista">${S.ant.map(a=>`<tr class="crd-ant" data-n="${crdEsc(crdNorm(a.n+' '+a.r))}" data-e="V" data-p="0"><td style="${td};min-width:240px;font-weight:700;color:#1e40af">${crdEsc(a.n)}</td><td style="${td};white-space:nowrap">${crdEsc(a.f)}</td><td style="${td};white-space:nowrap">${crdEsc(a.o)}</td><td style="${td};white-space:nowrap">${crdEsc(a.r)}</td><td style="${td};text-align:center;font-weight:800;color:#1a3a5c">${crdEsc(a.p)}</td></tr>`).join('')}</tbody></table></div>`;
+    <tbody id="crd-ant-lista">${S.ant.map(a=>`<tr class="crd-ant" data-n="${crdEsc(crdNorm(a.n+' '+a.r))}" data-e="V" data-p="0"><td style="${td};min-width:240px;font-weight:700;color:#1e40af">${crdEsc(a.n)}</td><td style="${td};white-space:nowrap">${crdEsc(a.f)}</td><td style="${td};white-space:nowrap">${crdEsc(a.o)}</td><td style="${td};white-space:nowrap">${crdEsc(a.r)}</td><td style="${td};text-align:center;font-weight:800;color:#1a3a5c">${ag?crdSagePtInput(ag,'ant',S.ant.indexOf(a),a.p,a.pAdm):crdEsc(a.p)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 function crdPaginaHTML(ag,c){
   const o=ag.obj, F=crdFoto(ag), S=crdSageDe(ag);
@@ -18130,13 +18145,13 @@ function crdRevisarHTML(ag){
     const pt=x.e==='Rechazado'?'<span style="color:#94a3b8">—</span>'
       :`<input type="number" step="0.05" min="0" value="${(+x.pt).toFixed(2)}" title="Vacío = puntaje automático" onchange="crdCapPuntaje('${ag.campo}',${ag.id},'${esc(x.key)}',this.value,this);crdRevisarModal('${ag.campo}',${ag.id})" style="width:74px;text-align:center;font-weight:800;color:#1a3a5c;border:1.5px solid ${crdPuntajeOverride(ag,x.key)?'#2563eb':'#cbd5e1'};border-radius:6px;padding:4px">`;
     return `<tr><td style="${td};white-space:nowrap">${x.tipo}</td><td style="${td};min-width:220px"><div style="font-weight:700;color:#1e293b">${esc(x.n)}</div><div style="font-size:11px;color:#64748b">${esc(x.det)}${x.res?' · Res. '+esc(x.res):''}</div>${x.motivo?`<div style="font-size:11px;color:#991b1b;margin-top:2px">Motivo: ${esc(x.motivo)}</div>`:''}</td>
-      <td style="${td};white-space:nowrap">${esc(x.origen)}</td><td style="${td}"><span style="font-size:11px;font-weight:800;background:${c[1]};color:${c[0]};padding:2px 8px;border-radius:10px">${x.e}</span>${x.por?`<div style="font-size:10.5px;color:#94a3b8;margin-top:3px">${esc(x.por)}${x.fv?' · '+fmtDate(x.fv):''}</div>`:''}</td>
+      <td style="${td}"><span style="font-size:11px;font-weight:800;background:${c[1]};color:${c[0]};padding:2px 8px;border-radius:10px">${x.e}</span>${x.por?`<div style="font-size:10.5px;color:#94a3b8;margin-top:3px">${esc(x.por)}${x.fv?' · '+fmtDate(x.fv):''}</div>`:''}</td>
       <td style="${td};text-align:center">${pt}</td><td style="${td}">${acc}</td></tr>`; }).join('');
   const th=l=>`<th style="position:sticky;top:0;background:#1e293b;color:#fff;padding:8px 9px;font-size:11.5px;text-align:left;white-space:nowrap">${l}</th>`;
   return `<div style="font-size:12.5px;color:#475569;margin-bottom:10px">Todo lo que cargaron <strong>el agente</strong> y <strong>la escuela</strong>. El puntaje se guarda al salir del campo (vacío = automático). Los cambios valen en todas las instituciones del agente.</div>
    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${chip('P','Pendientes','#854d0e')}${chip('V','Validados','#166534')}${chip('R','Rechazados','#991b1b')}${chip('L','Del legajo','#334155')}${chip('T','Todos','#1e293b')}</div>
-   <div style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;max-height:min(60vh,540px);overflow:auto"><table class="no-pag" style="width:100%;border-collapse:collapse"><thead><tr>${th('Tipo')}${th('Nombre')}${th('Cargado por')}${th('Estado')}${th('Puntaje')}${th('Acciones')}</tr></thead>
-   <tbody>${filas||'<tr><td colspan="6" style="padding:18px;text-align:center;color:#94a3b8">No hay ítems en esta vista</td></tr>'}</tbody></table></div>
+   <div style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;max-height:min(60vh,540px);overflow:auto"><table class="no-pag" style="width:100%;border-collapse:collapse"><thead><tr>${th('Tipo')}${th('Nombre')}${th('Estado')}${th('Puntaje')}${th('Acciones')}</tr></thead>
+   <tbody>${filas||'<tr><td colspan="5" style="padding:18px;text-align:center;color:#94a3b8">No hay ítems en esta vista</td></tr>'}</tbody></table></div>
    <div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="btn btn-ghost" onclick="closeModal()">Cerrar</button></div>`;
 }
 function crdRevisarModal(campo,id){
