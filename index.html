@@ -17884,6 +17884,22 @@ function crdSageCar(car){
   return /2do/.test(c)?'DOC 2D':'DOC';
 }
 function crdSageFuente(S){ return `<div style="font-size:11.5px;color:#64748b;margin:-6px 0 12px">Fuente: SAGE · ${crdEsc(S.listado)}${S.fecha?' · Fecha de evaluación '+crdEsc(S.fecha):''}</div>`; }
+// Recalcula la credencial de SAGE con los puntajes que asignó el Administrador:
+// Antecedentes = suma de antecedentes · Total = servicios + antecedentes + zona + conceptos + jerarquía ·
+// Otros títulos = suma de títulos sin el evaluado · Puntaje del cargo = total + carácter + otros títulos + antig. título
+function crdSageRecalcular(S){
+  const num=x=>parseFloat(String(x).replace(',','.'))||0, f2=n=>(Math.round(n*100)/100).toFixed(2);
+  const fOt=n=>Number.isInteger(Math.round(n*100)/100)?String(Math.round(n)):f2(n);
+  const fila=re=>S.res.find(r=>re.test(crdNorm(r[0])));
+  const rAnt=fila(/antecedentes/), rSer=fila(/servicios/), rZon=fila(/zona/), rCon=fila(/conceptos/), rJer=fila(/jerarquia/);
+  const ant=S.ant.reduce((t,a)=>t+num(a.p),0);
+  if(rAnt) rAnt[1]=f2(ant);
+  const total=[rSer,rAnt,rZon,rCon,rJer].reduce((t,r)=>t+(r?num(r[1]):0),0);
+  S.total=f2(total);
+  const sumTit=S.tit.reduce((t,x)=>t+num(x.f),0);
+  S.an.forEach(x=>{ const ev=S.tit.find(t=>crdNorm(t.n)===crdNorm(x.t)); const ot=sumTit-(ev?num(ev.f):0);
+    const car=num(String(x.car).split('|')[1]); x.ot=fOt(ot); x.p=f2(total+car+ot+num(x.at)); });
+}
 function crdSagePtInput(ag,kind,i,val,adm){
   return `<input type="number" step="0.01" min="0" value="${crdEsc(val)}" title="Puntaje (lo puede cambiar el Administrador)" onchange="crdSagePuntaje('${ag.campo}',${ag.id},'${kind}',${i},this)" style="width:76px;text-align:center;font-weight:800;color:#1a3a5c;border:1.5px solid ${adm?'#2563eb':'#cbd5e1'};border-radius:6px;padding:4px">${adm?' <span title="Puntaje asignado por el Administrador" style="color:#2563eb">✎</span>':''}`;
 }
@@ -17897,7 +17913,8 @@ function crdSagePuntaje(campo,id,kind,i,el){
   if(kind==='tit'){ if(it.fOrig==null) it.fOrig=it.f; it.f=txt; it.fAdm=txt!==Number(it.fOrig).toFixed(2); }
   else { if(it.pOrig==null) it.pOrig=it.p; it.p=String(+txt); it.pAdm=Number(txt)!==Number(it.pOrig); }
   el.value=kind==='tit'?it.f:it.p; el.style.borderColor=(kind==='tit'?it.fAdm:it.pAdm)?'#2563eb':'#cbd5e1';
-  guardarEstado(); showToast('✅ Puntaje guardado');
+  crdSageRecalcular(S);
+  guardarEstado(); showToast(`✅ Puntaje guardado · Total ${S.total}`);
 }
 function crdSagePuntajesHTML(S,color){
   const fila=(l,v)=>`<div style="display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #eef2f7;font-size:13px"><span style="color:#475569">${crdEsc(l)}</span><strong style="color:#1e293b;text-align:right">${crdEsc(v)}</strong></div>`;
