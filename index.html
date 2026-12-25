@@ -455,7 +455,6 @@
       </button>
       <img src="img/sge-icono.png" alt="SGE" title="SGE Secundaria" class="topbar-logo">
       <div class="topbar-user">
-        <div class="topbar-avatar" id="topbar-avatar"></div>
         <div><div class="topbar-name" id="topbar-name"></div><div class="topbar-rol" id="topbar-rol"></div></div>
       </div>
     </div>
@@ -2484,8 +2483,6 @@ document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState=
 window.addEventListener('storage', e=>{ if(e.key===SGE_ACTIVIDAD_KEY) { _sgeActLocal = Math.max(_sgeActLocal, parseInt(e.newValue||'0',10)||0); if(currentUser) sgeRevisarInactividad(); } });
 setInterval(sgeRevisarInactividad, 1000);
 function renderTopbar(){
-  document.getElementById('topbar-avatar').textContent=currentUser.nombre[0];
-  document.getElementById('topbar-avatar').style.background=ROL_COLOR[currentUser.rol]||'#1a3a5c';
   document.getElementById('topbar-name').textContent=currentUser.nombre;
 
   const rolEl = document.getElementById('topbar-rol');
